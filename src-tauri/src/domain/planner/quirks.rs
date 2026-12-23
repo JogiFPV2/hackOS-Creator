@@ -9,7 +9,7 @@
 
 use crate::domain::device_db;
 use crate::domain::model::{
-    BuildPlan, CpuPlatform as P, MacOsVersion, MmioEntry, NoteLevel, PlistScalar, ProfileStorage,
+    BuildPlan, CpuPlatform as P, MacOsVersion, MemoryFix, MmioEntry, NoteLevel, PlistScalar, ProfileStorage,
     SettingMap, StorageKind,
 };
 
@@ -220,6 +220,22 @@ impl Booter {
         }
     }
 
+    fn with_fix(mut self, fix: MemoryFix) -> Self {
+        use MemoryFix as F;
+        if matches!(fix, F::VirtualMap | F::VirtualMapMmio) {
+            self.setup_virtual_map = !self.setup_virtual_map;
+        }
+        if matches!(fix, F::Mmio | F::VirtualMapMmio) {
+            self.devirtualise_mmio = !self.devirtualise_mmio;
+        }
+        if fix == F::NoMat {
+            self.write_unprotector = true;
+            self.rebuild_memory_map = false;
+            self.sync_runtime_permissions = false;
+        }
+        self
+    }
+
     fn for_profile(profile: BooterProfile, target: MacOsVersion) -> Self {
         use BooterProfile as B;
         match profile {
@@ -264,7 +280,7 @@ impl Booter {
 
 fn booter(ctx: &PlanContext, profile: BooterProfile, plan: &mut BuildPlan) {
     use BooterProfile as B;
-    let b = Booter::for_profile(profile, ctx.target);
+    let b = Booter::for_profile(profile, ctx.target).with_fix(ctx.options.memory_fix);
     let q = &mut plan.booter_quirks;
     flag(q, "AvoidRuntimeDefrag", b.avoid_runtime_defrag);
     flag(q, "DevirtualiseMmio", b.devirtualise_mmio);
@@ -1213,6 +1229,31 @@ mod tests {
             int_of(&run(&p, BigSur).kernel_quirks, "SetApfsTrimTimeout"),
             Some(-1)
         );
+    }
+
+    #[test]
+    fn memory_fixes_change_only_their_quirks() {
+        use MemoryFix as F;
+        let p: HardwareProfile =
+            serde_json::from_str(include_str!("../../../tests/fixtures/profiles/alder_i512400f_n50640_rtx3060.json"))
+                .unwrap();
+        let quirks = |memory_fix| {
+            let options = BuildOptions { target: Sequoia, memory_fix, ..Default::default() };
+            crate::domain::planner::plan(&p, &options).unwrap().booter_quirks
+        };
+        let auto = quirks(F::Auto);
+        assert!(on(&auto, "DevirtualiseMmio") && !on(&auto, "SetupVirtualMap"));
+        for (fix, changed) in [
+            (F::VirtualMap, &["SetupVirtualMap"][..]),
+            (F::Mmio, &["DevirtualiseMmio"]),
+            (F::VirtualMapMmio, &["DevirtualiseMmio", "SetupVirtualMap"]),
+            (F::NoMat, &["EnableWriteUnprotector", "RebuildAppleMemoryMap", "SyncRuntimePermissions"]),
+        ] {
+            let map = quirks(fix);
+            let mut different: Vec<&str> = auto.keys().filter(|k| auto[*k] != map[*k]).map(String::as_str).collect();
+            different.sort_unstable();
+            assert_eq!(different, changed, "{fix:?}");
+        }
     }
 
     #[test]

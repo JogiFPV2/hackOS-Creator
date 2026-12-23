@@ -596,6 +596,26 @@ pub struct HardwareProfile {
 
 // ── Build options ───────────────────────────────────────────────────────────
 
+/// Booter quirks to try when the boot stops at EXITBS:START. Each one changes
+/// the planner's choice for the machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS, Default)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum MemoryFix {
+    /// The planner's choice.
+    #[default]
+    Auto,
+    /// The opposite SetupVirtualMap.
+    VirtualMap,
+    /// The opposite DevirtualiseMmio.
+    Mmio,
+    /// The opposite SetupVirtualMap and DevirtualiseMmio.
+    VirtualMapMmio,
+    /// Firmware without a memory attributes table: EnableWriteUnprotector
+    /// instead of RebuildAppleMemoryMap and SyncRuntimePermissions.
+    NoMat,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS, Default)]
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
@@ -648,6 +668,9 @@ pub struct BuildOptions {
     /// default so SIP stays fully enabled unless the user asks for it.
     #[serde(default)]
     pub prepare_audio_patch: bool,
+    /// Booter quirks to try when the boot stops at EXITBS:START.
+    #[serde(default)]
+    pub memory_fix: MemoryFix,
     // Contents of the selected PC's codeless UTBMap.kext.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usb_port_map: Option<String>,
@@ -668,6 +691,7 @@ impl Default for BuildOptions {
             disable_unsupported_gpus: true,
             picker_timeout: None,
             prepare_audio_patch: false,
+            memory_fix: MemoryFix::Auto,
             usb_port_map: None,
         }
     }

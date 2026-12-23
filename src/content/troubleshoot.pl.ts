@@ -44,6 +44,8 @@ export const TROUBLE_PL = {
       'Sprawdź platformę procesora w kroku Sprzęt i zbuduj EFI ponownie; ustawienia Booter zależą od platformy',
       'AMD: upewnij się, że Kernel → Patch zawiera łatki AMD_Vanilla, a liczba rdzeni zgadza się z liczbą rdzeni fizycznych',
       'Wyłącz CSM, włącz Above 4G Decoding, jeśli jest dostępne, i wczytaj domyślne ustawienia BIOS przed ponownym przejściem listy',
+      'Intel 12. generacji i nowszy: wyłącz w BIOS-ie VT-d',
+      'Gdy BIOS jest ustawiony, zbuduj EFI z kolejną próbą w polu „Ustawienia pamięci” w kroku Budowa EFI, po jednej naraz',
       'Zaktualizuj BIOS; na niektórych płytach przyczyną bywa stary firmware',
     ],
     advanced: [

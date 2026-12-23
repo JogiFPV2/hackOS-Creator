@@ -40,6 +40,7 @@ export type { InputBus } from './generated/InputBus';
 export type { InputDevice } from './generated/InputDevice';
 export type { InputKind } from './generated/InputKind';
 export type { InstallerCacheInfo } from './generated/InstallerCacheInfo';
+export type { MemoryFix } from './generated/MemoryFix';
 export type { IntelWifiStrategy } from './generated/IntelWifiStrategy';
 export type { KernelBlock } from './generated/KernelBlock';
 export type { KextResult } from './generated/KextResult';

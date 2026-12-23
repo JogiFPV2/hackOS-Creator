@@ -32,6 +32,8 @@ export interface OptionsDraft {
   debugOpencore: boolean;
   picker: BuildOptions['picker'];
   intelWifi: BuildOptions['intelWifi'];
+  /** Booter quirks to try when the boot stops at EXITBS:START. */
+  memoryFix: BuildOptions['memoryFix'];
   useLatestReleases: boolean;
   disableUnsupportedGpus: boolean;
   pickerTimeout: number | null;
@@ -49,6 +51,7 @@ export const DEFAULT_DRAFT: OptionsDraft = {
   debugOpencore: false,
   picker: 'graphical',
   intelWifi: 'auto',
+  memoryFix: 'auto',
   useLatestReleases: false,
   disableUnsupportedGpus: true,
   pickerTimeout: null,
@@ -111,6 +114,7 @@ export function toBuildOptions(
     debugOpencore: draft.debugOpencore,
     picker: draft.picker,
     intelWifi: draft.intelWifi,
+    memoryFix: draft.memoryFix,
     useLatestReleases: draft.useLatestReleases,
     identity: keep ? identity : null,
     disableUnsupportedGpus: draft.disableUnsupportedGpus,

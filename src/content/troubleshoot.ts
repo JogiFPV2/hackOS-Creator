@@ -111,6 +111,8 @@ export const TROUBLESHOOTING: TroubleEntry[] = [
           'Check the CPU platform in the Hardware step and rebuild; Booter quirks are chosen per platform',
           'AMD: make sure Kernel → Patch contains the AMD_Vanilla patches and the core count equals your physical cores',
           'Disable CSM, enable Above 4G decoding when available, and load the BIOS defaults before re-applying the checklist',
+          'Intel 12th gen and newer: turn VT-d off in the BIOS',
+          'With the BIOS set, rebuild with the next attempt in “Memory settings” on the Build step, one at a time',
           'Update the BIOS; old firmware is a common cause on some boards',
         ],
         advanced: [
@@ -136,6 +138,8 @@ export const TROUBLESHOOTING: TroubleEntry[] = [
           'Donanım adımında işlemci platformunu kontrol edip yeniden derleyin; Booter ayarları platforma göre seçilir',
           'AMD: Kernel → Patch bölümünde AMD_Vanilla yamalarının olduğundan ve çekirdek sayısının fiziksel çekirdek sayınıza eşit olduğundan emin olun',
           "CSM'yi kapatın, varsa Above 4G decoding'i açın ve kontrol listesini yeniden uygulamadan önce BIOS varsayılanlarını yükleyin",
+          "Intel 12. nesil ve sonrası: BIOS'ta VT-d'yi kapatın",
+          'BIOS ayarları doğruysa Derleme adımındaki “Bellek ayarları” denemelerini tek tek uygulayıp yeniden derleyin',
           "BIOS'u güncelleyin; bazı kartlarda eski firmware sık görülen bir nedendir",
         ],
         advanced: [

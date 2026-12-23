@@ -413,6 +413,8 @@ pub fn recommended_settings(profile: &HardwareProfile, target: MacOsVersion) -> 
         .as_deref()
         .and_then(|c| chipset_db::from_name(c).or_else(|| chipset_db::from_board_name(c)))
         .or_else(|| chipset_db::from_board_name(&profile.motherboard_model));
+    let nvidia_driver =
+        profile.gpus.iter().any(|g| gpu_db::external_driver(g, target) == Some(gpu_db::ExternalDriver::NvidiaMetal));
     let am5 = chipset.as_ref().is_some_and(|c| c.is_am5())
         || (matches!(platform, CpuPlatform::AmdZen4 | CpuPlatform::AmdZen5)
             && desktop
@@ -532,7 +534,7 @@ pub fn recommended_settings(profile: &HardwareProfile, target: MacOsVersion) -> 
             Key::Above4g,
             "Above 4G Decoding",
             "enable",
-            am5 || threadripper,
+            am5 || threadripper || nvidia_driver,
             reason,
         );
     }
@@ -572,12 +574,25 @@ pub fn recommended_settings(profile: &HardwareProfile, target: MacOsVersion) -> 
                 ),
             );
         }
+        let alder_or_newer = matches!(
+            platform,
+            CpuPlatform::AlderLake
+                | CpuPlatform::RaptorLake
+                | CpuPlatform::MeteorLake
+                | CpuPlatform::ArrowLake
+                | CpuPlatform::LunarLake
+        );
         list.add(
             Key::VtD,
             "VT-d (Intel Virtualization for Directed I/O)",
             "disable",
-            false,
-            "Or leave it enabled and rely on OpenCore's DisableIoMapper quirk.",
+            alder_or_newer,
+            if alder_or_newer {
+                "On 12th gen Core and newer the start of macOS can stop at EXITBS:START with VT-d on, even with \
+                 OpenCore's DisableIoMapper quirk. If the BIOS does not show it, leave it as it is and try."
+            } else {
+                "Or leave it enabled and rely on OpenCore's DisableIoMapper quirk."
+            },
         );
         list.add(
             Key::VtX,
@@ -872,6 +887,16 @@ mod tests {
         assert!(find(&list, "OS Type").is_none());
         assert!(find(&list, "CSM").is_some_and(|s| s.reason.contains("scrambled")));
         assert!(find(&list, "Sleep State").is_some());
+    }
+
+    #[test]
+    fn nitro_needs_vt_d_off() {
+        let p: HardwareProfile =
+            serde_json::from_str(include_str!("../../tests/fixtures/profiles/alder_i512400f_n50640_rtx3060.json"))
+                .unwrap();
+        let list = recommended_settings(&p, MacOsVersion::Sequoia);
+        assert!(find(&list, "VT-d").is_some_and(|s| s.value == "disable" && s.required));
+        assert!(find(&list, "Above 4G").is_some_and(|s| s.required), "the NVIDIA driver needs it");
     }
 
     #[test]

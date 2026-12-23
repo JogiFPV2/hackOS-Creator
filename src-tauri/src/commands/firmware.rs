@@ -160,7 +160,7 @@ fn iommu_check(facts: &FirmwareFacts) -> FirmwareCheck {
                 name,
                 false,
                 Status::Ok,
-                with_source("VT-d is on; this is fine because the EFI makes macOS ignore it (DisableIoMapper)", source),
+                with_source("VT-d is on; the EFI makes macOS ignore it (DisableIoMapper), but turn it off if the start stops at EXITBS:START", source),
             ),
             Some(false) => check(name, false, Status::Ok, with_source("VT-d is off", source)),
             None => check(name, false, Status::Unknown, "The VT-d state could not be read"),
