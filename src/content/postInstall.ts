@@ -105,10 +105,12 @@ const EN: GuideStep[] = [
   {
     id: 'nvidia-metal',
     title: 'Enable NVIDIA Metal after installation',
-    body: 'Recovery and the first macOS desktop use the firmware display. The driver runs from the installed macOS volume.',
+    body: 'Recovery and the first macOS desktop use the firmware display, without acceleration. The driver runs from the installed macOS and needs other OpenCore settings than the installer.',
     steps: [
-      'Keep the USB installer as a fallback. Check your exact NVIDIA PCI ID, display connection and macOS build in the driver instructions.',
-      'Follow the driver’s macOS installation steps, restart and check Metal under Graphics/Displays in System Information.',
+      'Keep the USB installer unchanged as a fallback. Check your card and macOS version (15.5 or newer, or 26) in the driver documentation.',
+      'Recommended: run the 1401 app from the driver’s releases page in macOS. It installs the driver and changes the OpenCore configuration itself.',
+      'By hand: copy the EFI to the internal disk and install the driver with install.sh. Then, in the internal EFI, rename EFI/OC/config.plist to config-installer.plist and config-nvidia.plist to config.plist.',
+      'Restart and check Metal under Graphics/Displays in System Information. If there is no picture, start from the USB drive.',
     ],
     link: 'https://github.com/nullmoth/nvidia-macos-driver',
   },
@@ -172,6 +174,145 @@ const EN: GuideStep[] = [
     steps: [
       'Before changing kexts or updating OpenCore, copy the working EFI folder somewhere safe.',
       'Update OpenCore and kexts together; the config.plist must match the OpenCore version.',
+    ],
+  },
+];
+
+const PL: GuideStep[] = [
+  {
+    id: 'boot',
+    title: 'Zainstaluj macOS z pendrive’a',
+    body: 'Uruchom docelowy PC z pendrive’a i zainstaluj macOS. Pierwsze uruchomienie po każdym etapie instalacji trwa dłużej.',
+    steps: [
+      'Otwórz menu startowe firmware’u (często F8, F11 lub F12) i wybierz pendrive (wpis UEFI).',
+      'W menu OpenCore wybierz wpis Recovery („macOS Base System” lub podobny).',
+      'W Narzędziu dyskowym wybierz Widok → Pokaż wszystkie urządzenia i wymaż tylko dysk przeznaczony na macOS (APFS, mapa partycji GUID). Wszystko na tym dysku zostanie usunięte, więc użyj osobnego dysku, jeśli chcesz zachować Windows lub Linuksa.',
+      'Uruchom „Zainstaluj ponownie macOS”. Instalator pobiera system z serwerów Apple, więc potrzebne jest działające połączenie, najlepiej przewodowe.',
+      'Wybieraj w menu instalator macOS lub nazwę dysku, aż pojawi się pierwszy ekran konfiguracji macOS.',
+      'Instalacja na tym samym dysku co Windows wymaga partycji EFI o wielkości co najmniej 200 MB jako pierwszej; Windows często tworzy tylko 100 MB. Osobny dysk rozwiązuje ten problem.',
+    ],
+    link: 'https://dortania.github.io/OpenCore-Install-Guide/installation/installation-process.html',
+  },
+  {
+    id: 'copy-efi',
+    title: 'Skopiuj EFI na dysk wewnętrzny',
+    body: 'Dopóki tego nie zrobisz, macOS uruchomi się tylko z podłączonym pendrive’em.',
+    steps: [
+      'W macOS uruchom w Terminalu „diskutil list” i znajdź partycję EFI dysku z macOS (na przykład disk0s1).',
+      'Zamontuj ją poleceniem „sudo diskutil mount disk0s1”. Pendrive zapisany przez tę aplikację sam pojawi się w Finderze.',
+      'Skopiuj cały folder EFI z pendrive’a (albo kopię wyeksportowaną z tej aplikacji) na wewnętrzną partycję EFI.',
+      'Odłącz pendrive, uruchom komputer ponownie i sprawdź, czy OpenCore startuje z dysku wewnętrznego. Ustaw go w firmware jako pierwszy w kolejności.',
+      'Jeśli Windows ciągle ustawia swój program rozruchowy jako pierwszy, zmień w config.plist Misc → Boot → LauncherOption na Full.',
+    ],
+    link: 'https://dortania.github.io/OpenCore-Post-Install/universal/oc2hdd.html',
+  },
+  {
+    id: 'usb-map',
+    title: 'Zmapuj porty USB',
+    body: 'macOS obsługuje najwyżej 15 portów na kontroler USB. Dzięki mapie portów każdy z nich, także wewnętrzny port Bluetooth, działa stabilnie.',
+    steps: [
+      'W Windows (najłatwiej, można to zrobić przed instalacją): uruchom USBToolBox, podłącz do każdego portu urządzenie USB 2 i USB 3, aby go wykryć, a potem zbuduj mapę.',
+      'Skopiuj UTBMap.kext do EFI/OC/Kexts obok USBToolBox.kext, usuń UTBDefault.kext, jeśli tam jest, i zaktualizuj config.plist (OC Snapshot w ProperTree).',
+      'Usuń USBInjectAll.kext, jeśli jest, i wyłącz XhciPortLimit.',
+      'macOS 26 Tahoe: UTBMap.kext działa bez zmian z USBToolBox.kext 1.2.0 lub nowszym. Natywny USBMap.kext (bez USBToolBox) wymaga starych (port / UsbConnector) i nowych (usb-port-number / usb-port-type) kluczy.',
+    ],
+    link: 'https://github.com/USBToolBox/tool',
+  },
+  {
+    id: 'tahoe-audio',
+    title: 'Dźwięk z płyty głównej w macOS 26 Tahoe',
+    body: 'macOS 26 nie zawiera już AppleHDA, więc głośniki i gniazdo słuchawek nie działają z samym AppleALC.',
+    steps: [
+      'Dźwięk HDMI/DisplayPort z karty AMD i urządzenia audio USB działają bez zmian.',
+      'VoodooHDA może obsłużyć kodek na płycie (gorsza jakość niż AppleALC); wymaga częściowego wyłączenia SIP.',
+      'AppleHDA można przywrócić łatką root, ale trzeba ją nakładać po każdej aktualizacji macOS.',
+      'Jeśli zależy Ci na dźwięku z płyty, macOS 15 Sequoia nadal działa z AppleALC.',
+    ],
+    link: 'https://dortania.github.io/OpenCore-Install-Guide/extras/tahoe.html',
+  },
+  {
+    id: 'root-patch',
+    title: 'Nałóż łatki root dla brakujących sterowników',
+    body: 'Wybrana wersja macOS nie zawiera już części sterowników potrzebnych temu komputerowi (grafika, Wi-Fi lub dźwięk). Trzeba je przywrócić po instalacji.',
+    steps: [
+      'Dokończ instalację i pierwsze uruchomienie bez tego urządzenia (do czasu nałożenia łatek może nie być akceleracji, Wi-Fi lub dźwięku).',
+      'Użyj łatek root z OpenCore Legacy Patcher dla danego podzespołu.',
+      'Łatki root zmieniają SIP (csr-active-config) i SecureBootModel; trzeba je nakładać po każdej aktualizacji macOS.',
+    ],
+    link: 'https://dortania.github.io/OpenCore-Legacy-Patcher/',
+  },
+  {
+    id: 'nvidia-metal',
+    title: 'Włącz NVIDIA Metal po instalacji',
+    body: 'Recovery i pierwszy pulpit macOS działają na podstawowym obrazie z firmware’u, bez akceleracji. Sterownik działa z zainstalowanego systemu i wymaga innych ustawień OpenCore niż instalator.',
+    steps: [
+      'Zostaw instalator USB bez zmian jako zapas. Sprawdź w dokumentacji sterownika swoją kartę i wersję macOS (15.5 lub nowsza albo 26).',
+      'Zalecany sposób: uruchom w macOS aplikację 1401 ze strony wydań sterownika. Instaluje sterownik i sama zmienia konfigurację OpenCore.',
+      'Sposób ręczny: skopiuj EFI na dysk wewnętrzny, zainstaluj sterownik skryptem install.sh, a potem w wewnętrznym EFI zmień nazwę EFI/OC/config.plist na config-installer.plist, a config-nvidia.plist na config.plist.',
+      'Uruchom komputer ponownie i sprawdź obsługę Metal w Informacjach o systemie → Grafika/Monitory. Jeśli nie ma obrazu, uruchom komputer z pendrive’a.',
+    ],
+    link: 'https://github.com/nullmoth/nvidia-macos-driver',
+  },
+  {
+    id: 'rembrandt',
+    title: 'Skonfiguruj grafikę Radeon 660M lub 680M',
+    body: 'Instalator używa obrazu z firmware’u. Przygotowany wpis RembrandtGPU jest wyłączony, dopóki nie zainstalujesz pasującego framebuffera.',
+    steps: [
+      'Zostaw pendrive jako zapas. W firmware wybierz zintegrowaną grafikę dla ekranu wewnętrznego.',
+      'Wyeksportuj pakiet graficzny. Zgodnie z README-INSTALL.md zainstaluj RBAMDFramebuffer w /Library/Extensions i odśwież pomocniczą kolekcję jądra.',
+      'Włącz RembrandtGPU po Lilu w wewnętrznym EFI. Po ponownym uruchomieniu sprawdź Metal, jasność ekranu i wybudzanie.',
+    ],
+    link: 'https://github.com/FranciumOS-org/Radeonized/releases/tag/v0.1.1',
+  },
+  {
+    id: 'intel-xe',
+    title: 'Skonfiguruj sterownik grafiki Intel Xe',
+    body: 'Sterownik Xe-LP i jego pakiet graficzny muszą pasować do zainstalowanej kompilacji macOS.',
+    steps: [
+      'Zapisz kopię działającego EFI. Sprawdź w dokumentacji sterownika obsługiwane wydanie macOS i sposób podłączenia ekranu.',
+      'Wykonaj konfigurację WhateverXe dla zainstalowanego systemu. Po ponownym uruchomieniu sprawdź Metal, ekran wewnętrzny, jasność i wyjścia zewnętrzne.',
+    ],
+    link: 'https://github.com/b00t0x/WhateverXe',
+  },
+  {
+    id: 'simple-mtk',
+    title: 'Połącz Wi-Fi MediaTek przez SimpleMTK',
+    body: 'To EFI używa SimpleMtkWlan dla karty MediaTek w Ventura lub Sonoma.',
+    steps: [
+      'Zostaw podłączony Ethernet. Zbuduj SimpleMTK w Xcode zgodnie z instrukcją projektu.',
+      'Otwórz aplikację w zainstalowanym macOS, wyszukaj sieci i wybierz swoją.',
+    ],
+    link: 'https://github.com/laobamac/SimpleMTKClient',
+  },
+  {
+    id: 'intel-wifi',
+    title: 'Intel Wi-Fi',
+    body: 'Intel Wi-Fi korzysta z kextów OpenIntelWireless. Z itlwm łączysz się z sieciami w aplikacji HeliPort, a nie z paska menu.',
+    steps: [
+      'Zainstaluj HeliPort i dodaj go do rzeczy otwieranych podczas logowania.',
+      'itlwm nie działa w macOS Recovery; do instalacji użyj Ethernetu.',
+      'W macOS 15 i 26 systemowe menu Wi-Fi (AirportItlwm) nie działa bez dodatkowych łatek root.',
+    ],
+    link: 'https://openintelwireless.github.io/',
+  },
+  {
+    id: 'iservices',
+    title: 'iMessage, FaceTime i App Store',
+    body: 'Wygenerowane numery seryjne są unikalne dla tego EFI. Przy ponownej budowie używaj tego samego EFI albo opcji „Zachowaj numery seryjne”.',
+    steps: [
+      'Sprawdź numer seryjny na stronie gwarancji Apple: powinien zostać uznany za nieprawidłowy.',
+      'Upewnij się, że wbudowany port Ethernet to en0 (Ustawienia systemowe → Sieć w macOS 13 i nowszych).',
+      'Zaloguj się najpierw do iCloud, a potem do Wiadomości i FaceTime.',
+    ],
+    link: 'https://dortania.github.io/OpenCore-Post-Install/universal/iservices.html',
+  },
+  {
+    id: 'backup',
+    title: 'Zachowaj działającą kopię',
+    body: 'Zostaw pendrive (lub wyeksportowane EFI) jako sprawdzony zapas, zanim zaczniesz eksperymentować z kextami lub aktualizacjami.',
+    steps: [
+      'Przed zmianą kextów lub aktualizacją OpenCore skopiuj działający folder EFI w bezpieczne miejsce.',
+      'Aktualizuj OpenCore i kexty razem; config.plist musi pasować do wersji OpenCore.',
     ],
   },
 ];
@@ -242,10 +383,12 @@ const TR: GuideStep[] = [
   {
     id: 'nvidia-metal',
     title: 'Kurulumdan sonra NVIDIA Metal sürücüsünü yükle',
-    body: 'Recovery ve ilk macOS masaüstü açılışı için ürün yazılımının sağladığı görüntü kullanılır. Sürücü kurulu macOS biriminde çalışır.',
+    body: 'Recovery ve ilk macOS masaüstü, hızlandırma olmadan ürün yazılımının sağladığı görüntüyü kullanır. Sürücü kurulu macOS içinde çalışır ve yükleyiciden farklı OpenCore ayarları gerektirir.',
     steps: [
-      'USB yükleyiciyi yedek olarak saklayın. NVIDIA PCI kimliğini, ekran bağlantısını ve macOS derlemesini sürücü belgelerinde kontrol edin.',
-      'Sürücünün macOS kurulum adımlarını izleyin. Yeniden başlattıktan sonra Sistem Bilgileri içinde Grafikler/Ekranlar bölümünden Metal desteğini kontrol edin.',
+      'USB yükleyiciyi değiştirmeden yedek olarak saklayın. Kartınızı ve macOS sürümünü (15.5 veya üzeri ya da 26) sürücü belgelerinde kontrol edin.',
+      'Önerilen: macOS içinde sürücünün yayın sayfasındaki 1401 uygulamasını çalıştırın. Sürücüyü kurar ve OpenCore yapılandırmasını kendisi değiştirir.',
+      'Elle: EFI’yi dahili diske kopyalayın ve sürücüyü install.sh ile kurun. Ardından dahili EFI’de EFI/OC/config.plist dosyasını config-installer.plist, config-nvidia.plist dosyasını config.plist olarak yeniden adlandırın.',
+      'Yeniden başlatın ve Sistem Bilgileri içinde Grafikler/Ekranlar bölümünden Metal desteğini kontrol edin. Görüntü yoksa USB bellekten başlatın.',
     ],
     link: 'https://github.com/nullmoth/nvidia-macos-driver',
   },
@@ -313,7 +456,7 @@ const TR: GuideStep[] = [
   },
 ];
 
-export const POST_INSTALL: Localized<GuideStep[]> = { en: EN, tr: TR };
+export const POST_INSTALL: Localized<GuideStep[]> = { en: EN, pl: PL, tr: TR };
 
 /** Guide steps that apply to this build. */
 export function guideFor(steps: readonly GuideStep[], ctx: GuideContext): GuideStep[] {

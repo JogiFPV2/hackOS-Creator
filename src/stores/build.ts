@@ -56,7 +56,7 @@ export const DEFAULT_DRAFT: OptionsDraft = {
   prepareAudioPatch: false,
 };
 
-const LATEST_KEY = 'oneclick.useLatestReleases';
+const LATEST_KEY = 'hackos.useLatestReleases';
 
 /** The "use latest releases" choice is a preference: it survives restarts and "start over". */
 export function storedUseLatest(): boolean {

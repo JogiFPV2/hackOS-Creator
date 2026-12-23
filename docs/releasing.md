@@ -48,7 +48,7 @@ tab for an existing tag.
 Users can check a download with the checksums file, or with the attestation:
 
 ```bash
-gh attestation verify OpCore-OneClick_6.0.0_amd64.AppImage -R redpersongpt/OpCore-OneClick
+gh attestation verify hackOS.Creator_6.0.0_amd64.AppImage -R JogiFPV2/hackOS-Creator
 ```
 
 ## Code signing (optional)
@@ -85,7 +85,7 @@ Windows signing is configured in `tauri.conf.json` (`bundle.windows`), so it
 needs a small config change in addition to secrets. Two common routes:
 
 - **Azure Artifact Signing** (formerly Trusted Signing): set
-  `"signCommand": "artifact-signing-cli -e https://<region>.codesigning.azure.net -a <account> -c <profile> -d OpCore-OneClick %1"`,
+  `"signCommand": "artifact-signing-cli -e https://<region>.codesigning.azure.net -a <account> -c <profile> -d hackOS Creator %1"`,
   install that CLI in the Windows build job as the Tauri guide describes, and
   pass `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` and `AZURE_TENANT_ID` as
   environment variables to the build step.

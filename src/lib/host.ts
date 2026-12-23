@@ -65,6 +65,6 @@ export function blocksBuild(notices: readonly ScanNotice[]): boolean {
  */
 export const LINUX_ROOT_COMMANDS = {
   wayland: 'xhost +si:localuser:root',
-  deb: 'sudo -EH opcore-oneclick',
-  appImage: 'sudo -EH ./OpCore-OneClick_*.AppImage',
+  deb: 'sudo -EH hackos-creator',
+  appImage: 'sudo -EH ./hackOS*Creator_*.AppImage',
 } as const;

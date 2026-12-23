@@ -1,7 +1,20 @@
 # Changelog
 
-All notable changes to OpCore-OneClick. Versions before 4.0.0 describe the
-earlier Electron app; 4.0.0 moved to Tauri and a new app-data location.
+All notable changes to hackOS Creator. It is based on OpCore-OneClick 6.2.0,
+whose own changelog follows below.
+
+## 0.1.0 — unreleased
+
+- New name, look and app identifier. Settings of OpCore-OneClick are not taken over; exported hardware profiles still work.
+- Polish interface, troubleshooting texts and installation guide.
+- NVIDIA Turing and newer desktop cards: the EFI gets a second file, `config-nvidia.plist`, with the OpenCore settings the installed NullMoth driver needs. The installer keeps using the firmware display.
+- The exported graphics package contains NullMoth driver 3.4.1.
+- Test profile for the Acer Nitro N50-640 (Core i5-12400F, B660, RTX 3060).
+
+# OpCore-OneClick
+
+Versions before 4.0.0 describe the earlier Electron app; 4.0.0 moved to Tauri
+and a new app-data location.
 
 ## 6.2.0 — 2026-12-02
 

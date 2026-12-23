@@ -214,7 +214,7 @@ pub(crate) mod test_dir {
 
     impl TempDir {
         pub fn new(tag: &str) -> Self {
-            let p = std::env::temp_dir().join(format!("oneclick-{tag}-{}", uuid::Uuid::new_v4().simple()));
+            let p = std::env::temp_dir().join(format!("hackos-{tag}-{}", uuid::Uuid::new_v4().simple()));
             std::fs::create_dir_all(&p).unwrap();
             TempDir(p)
         }

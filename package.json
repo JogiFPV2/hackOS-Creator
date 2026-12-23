@@ -1,9 +1,9 @@
 {
-  "name": "opcore-oneclick",
+  "name": "hackos-creator",
   "private": true,
-  "version": "6.2.0",
-  "description": "Hackintosh EFI generator — build OpenCore configurations from detected hardware",
-  "author": "redpersongpt",
+  "version": "0.1.0",
+  "description": "Builds an OpenCore EFI for this PC and writes a macOS installer",
+  "author": "hackOS Creator contributors",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -43,10 +43,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/redpersongpt/OpCore-OneClick.git"
+    "url": "git+https://github.com/JogiFPV2/hackOS-Creator.git"
   },
   "bugs": {
-    "url": "https://github.com/redpersongpt/OpCore-OneClick/issues"
+    "url": "https://github.com/JogiFPV2/hackOS-Creator/issues"
   },
-  "homepage": "https://github.com/redpersongpt/OpCore-OneClick#readme"
+  "homepage": "https://github.com/JogiFPV2/hackOS-Creator#readme"
 }

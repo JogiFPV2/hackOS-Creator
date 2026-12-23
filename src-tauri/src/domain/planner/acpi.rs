@@ -2347,7 +2347,7 @@ mod tests {
 
     fn write_tables(name: &str, images: &[(&str, Vec<u8>)]) -> TempDir {
         let dir = std::env::temp_dir().join(format!(
-            "oneclick-planner-acpi-{}-{name}",
+            "hackos-planner-acpi-{}-{name}",
             std::process::id()
         ));
         std::fs::create_dir_all(&dir).expect("temp dir");
@@ -2493,7 +2493,7 @@ mod tests {
         let mut p = with_chipset(machine(CpuPlatform::KabyLake, FormFactor::Desktop), "Z270");
         p.acpi_tables_dir = Some(
             std::env::temp_dir()
-                .join("oneclick-planner-acpi-missing-dir")
+                .join("hackos-planner-acpi-missing-dir")
                 .to_string_lossy()
                 .into_owned(),
         );

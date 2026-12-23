@@ -584,7 +584,7 @@ pub fn is_sha256_hex(s: &str) -> bool {
 }
 
 pub fn user_agent() -> String {
-    format!("OpCore-OneClick/{}", env!("CARGO_PKG_VERSION"))
+    format!("hackOS-Creator/{}", env!("CARGO_PKG_VERSION"))
 }
 
 /// Optional token for the GitHub API (raises the limit to 5000 req/h).
@@ -1031,7 +1031,7 @@ mod tests {
     struct TempDir(PathBuf);
     impl TempDir {
         fn new() -> Self {
-            let p = std::env::temp_dir().join(format!("oneclick-http-{}", uuid::Uuid::new_v4().simple()));
+            let p = std::env::temp_dir().join(format!("hackos-http-{}", uuid::Uuid::new_v4().simple()));
             std::fs::create_dir_all(&p).unwrap();
             TempDir(p)
         }
@@ -1442,7 +1442,7 @@ mod tests {
         );
         let req = &srv.requests()[0];
         assert_eq!(req.path, "/repos/acidanthera/Lilu/releases/latest");
-        assert!(req.headers.get("user-agent").is_some_and(|ua| ua.starts_with("OpCore-OneClick/")));
+        assert!(req.headers.get("user-agent").is_some_and(|ua| ua.starts_with("hackOS-Creator/")));
         // Tokens are only ever sent to api.github.com.
         assert!(!req.headers.contains_key("authorization"));
     }

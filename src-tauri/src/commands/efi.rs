@@ -299,7 +299,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_late_cancel_removes_the_finished_build() {
-        let root = std::env::temp_dir().join(format!("oneclick-efi-{}", uuid::Uuid::new_v4().simple()));
+        let root = std::env::temp_dir().join(format!("hackos-efi-{}", uuid::Uuid::new_v4().simple()));
         let dir = root.join("20261006-120000-00000000");
         std::fs::create_dir_all(dir.join("EFI/OC")).unwrap();
 

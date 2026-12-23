@@ -1,10 +1,10 @@
 [package]
-name = "opcore-oneclick"
-version = "6.2.0"
-description = "Hackintosh EFI generator — build OpenCore configurations from detected hardware"
-authors = ["redpersongpt"]
+name = "hackos-creator"
+version = "0.1.0"
+description = "Builds an OpenCore EFI for this PC and writes a macOS installer"
+authors = ["hackOS Creator contributors", "redpersongpt (OpCore-OneClick)"]
 license = "Apache-2.0"
-repository = "https://github.com/redpersongpt/OpCore-OneClick"
+repository = "https://github.com/JogiFPV2/hackOS-Creator"
 edition = "2021"
 rust-version = "1.88"
 

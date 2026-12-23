@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for taking the time to improve OpCore-OneClick.
+Thanks for taking the time to improve hackOS Creator.
 
 ## Before You Start
 

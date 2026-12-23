@@ -49,7 +49,7 @@ pub fn run() {
             app.manage(TaskRegistry::new(app_handle));
             app.manage(FlashSecurityContext::new(uuid::Uuid::new_v4().to_string()));
 
-            log::info!("OpCore-OneClick v{APP_VERSION} initialized");
+            log::info!("hackOS Creator v{APP_VERSION} initialized");
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

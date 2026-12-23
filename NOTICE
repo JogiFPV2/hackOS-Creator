@@ -1,0 +1,11 @@
+hackOS Creator
+Copyright 2026 hackOS Creator contributors
+
+This product is based on OpCore-OneClick
+(https://github.com/redpersongpt/OpCore-OneClick, commit 6612469, version 6.2.0)
+Copyright 2026 OpCore-OneClick contributors
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Files of OpCore-OneClick were changed for hackOS Creator: name, look, Polish
+translation, NVIDIA configuration profiles and packaging. The git history lists
+every change; everything after commit 6612469 was made for hackOS Creator.

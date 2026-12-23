@@ -259,7 +259,7 @@ pub fn parse_inventory(json: &str, host: &WindowsHost) -> Result<Vec<DiskInfo>, 
                 verdict.system(format!("Holds a page file ({letter}:)"));
             }
             if host.app_drives.contains(&letter) {
-                verdict.system(format!("OpCore-OneClick runs from or stores its data on this disk ({letter}:)"));
+                verdict.system(format!("hackOS Creator runs from or stores its data on this disk ({letter}:)"));
             }
             if protected.contains(&letter) {
                 verdict.block(format!("Contains a BitLocker-encrypted volume ({letter}:); decrypt or format it in Windows first"));

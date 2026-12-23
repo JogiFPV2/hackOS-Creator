@@ -22,8 +22,8 @@ export default function Sidebar() {
     <aside className="flex w-[184px] shrink-0 flex-col border-r border-line bg-sidebar">
       <div className="flex h-11 items-center gap-2 px-4" data-tauri-drag-region>
         <Logo size={18} className="text-fg-2" />
-        <span className="text-xs font-semibold tracking-[0.08em] text-fg-3 uppercase" data-tauri-drag-region>
-          OpCore
+        <span className="text-xs font-semibold tracking-[0.08em] text-fg-3" data-tauri-drag-region>
+          hackOS
         </span>
       </div>
 

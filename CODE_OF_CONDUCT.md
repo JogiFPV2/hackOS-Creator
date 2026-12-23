@@ -2,7 +2,7 @@
 
 ## Our Standard
 
-This project is for people who want to build, debug, and improve OpCore-OneClick without turning the repo into a hostile place to work.
+This project is for people who want to build, debug, and improve hackOS Creator without turning the repo into a hostile place to work.
 
 Be direct. Be technical. Be respectful.
 

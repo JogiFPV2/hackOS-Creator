@@ -123,7 +123,7 @@ export default function Troubleshoot() {
               aria-pressed={filter === chip.id}
               onClick={() => setFilter(chip.id)}
               className={`h-6 rounded-full px-2.5 text-xs font-medium transition-colors ${
-                filter === chip.id ? 'bg-accent text-white' : 'bg-panel-2 text-fg-3 hover:text-fg-2'
+                filter === chip.id ? 'bg-accent text-bg' : 'bg-panel-2 text-fg-3 hover:text-fg-2'
               }`}
             >
               {chip.label}

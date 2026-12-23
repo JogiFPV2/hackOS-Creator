@@ -99,7 +99,7 @@ pub async fn flash(job: &FlashJob, progress: FlashProgressFn<'_>, cancel: &Cance
     check_disk_capacity(disk.size_bytes, needed)?;
     if process::elevation_method().is_none() {
         return Err(AppError::new("ELEVATION_UNAVAILABLE", "Writing the USB drive needs root rights, but neither pkexec nor sudo is available")
-            .with_suggestion("Install polkit (pkexec) and run OpCore-OneClick from a desktop session."));
+            .with_suggestion("Install polkit (pkexec) and run hackOS Creator from a desktop session."));
     }
 
     let scratch = ElevatedScratch::new()?;

@@ -534,7 +534,7 @@ mod tests {
     struct TempDir(PathBuf);
     impl TempDir {
         fn new() -> Self {
-            let p = std::env::temp_dir().join(format!("oneclick-ocv-{}", uuid::Uuid::new_v4().simple()));
+            let p = std::env::temp_dir().join(format!("hackos-ocv-{}", uuid::Uuid::new_v4().simple()));
             std::fs::create_dir_all(&p).unwrap();
             TempDir(p)
         }

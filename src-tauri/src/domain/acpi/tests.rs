@@ -640,7 +640,7 @@ fn parse_dsdt_and_dir() {
         "an SSDT is not a DSDT"
     );
 
-    let dir = std::env::temp_dir().join(format!("oneclick-acpi-test-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("hackos-acpi-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("temp dir");
     std::fs::write(dir.join("DSDT.aml"), &images[0]).expect("write");
     std::fs::write(dir.join("SSDT1.aml"), &images[1]).expect("write");

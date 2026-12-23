@@ -27,4 +27,5 @@ pub mod acpi;
 pub mod amd_patches;
 pub mod config_writer;
 pub mod kernel_add;
+pub mod nvidia_profile;
 pub mod smbios_gen;

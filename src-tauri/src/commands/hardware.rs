@@ -278,24 +278,24 @@ pub fn encode_profile(profile: &HardwareProfile) -> Result<Vec<u8>, AppError> {
 /// and without a local ACPI dump path.
 pub fn decode_profile(bytes: &[u8]) -> Result<ImportedProfile, AppError> {
     let invalid = |why: String| {
-        AppError::new("PROFILE_INVALID", format!("This is not a valid OpCore-OneClick profile: {why}")).recoverable()
+        AppError::new("PROFILE_INVALID", format!("This is not a valid hackOS Creator profile: {why}")).recoverable()
     };
     let value: serde_json::Value = serde_json::from_slice(bytes).map_err(|e| invalid(e.to_string()))?;
     let format = value.get("format").and_then(serde_json::Value::as_str);
     if format != Some(PROFILE_FORMAT) {
-        return Err(AppError::new("PROFILE_FORMAT_UNKNOWN", "This file is not an OpCore-OneClick hardware profile")
+        return Err(AppError::new("PROFILE_FORMAT_UNKNOWN", "This file is not an hackOS Creator hardware profile")
             .recoverable()
-            .with_suggestion("Export the profile again with \"Export profile\" in OpCore-OneClick."));
+            .with_suggestion("Export the profile again with \"Export profile\" in hackOS Creator."));
     }
     match value.get("version").and_then(serde_json::Value::as_u64) {
         Some(v) if v == u64::from(PROFILE_FORMAT_VERSION) => {}
         Some(v) if v > u64::from(PROFILE_FORMAT_VERSION) => {
             return Err(AppError::new(
                 "PROFILE_VERSION_UNSUPPORTED",
-                format!("The profile was saved by a newer OpCore-OneClick (format {v})"),
+                format!("The profile was saved by a newer hackOS Creator (format {v})"),
             )
             .recoverable()
-            .with_suggestion("Update OpCore-OneClick, then import the profile again."));
+            .with_suggestion("Update hackOS Creator, then import the profile again."));
         }
         _ => return Err(invalid("missing or unknown format version".into())),
     }
@@ -454,7 +454,7 @@ mod tests {
     struct TempDir(PathBuf);
     impl TempDir {
         fn new() -> Self {
-            let p = std::env::temp_dir().join(format!("oneclick-profile-{}", uuid::Uuid::new_v4().simple()));
+            let p = std::env::temp_dir().join(format!("hackos-profile-{}", uuid::Uuid::new_v4().simple()));
             std::fs::create_dir_all(&p).unwrap();
             TempDir(p)
         }

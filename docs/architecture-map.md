@@ -1,6 +1,6 @@
 # Architecture Map
 
-OpCore-OneClick is a Tauri v2 app. The React frontend in `src/` only renders
+hackOS Creator is a Tauri v2 app. The React frontend in `src/` only renders
 state and asks for work through IPC. Everything that touches the network, the
 disk, child processes or hardware lives in the Rust backend in `src-tauri/`.
 

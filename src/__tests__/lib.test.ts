@@ -199,7 +199,7 @@ describe('bug report URL', () => {
     const body = new URL(url).searchParams.get('body') ?? '';
     expect(body.length).toBeLessThan(MAX_DIAGNOSTICS + 300);
     expect(body).toContain('(truncated)');
-    expect(url.startsWith('https://github.com/redpersongpt/OpCore-OneClick/issues/new?')).toBe(true);
+    expect(url.startsWith('https://github.com/JogiFPV2/hackOS-Creator/issues/new?')).toBe(true);
   });
 });
 

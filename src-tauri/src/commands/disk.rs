@@ -65,7 +65,7 @@ pub async fn check_privileges() -> Result<PrivilegeStatus, AppError> {
     let (can_elevate, detail) = if elevated {
         (true, "Running with administrator rights.".to_string())
     } else if cfg!(windows) {
-        (false, "Writing USB drives needs administrator rights: restart OpCore-OneClick with \"Run as administrator\".".to_string())
+        (false, "Writing USB drives needs administrator rights: restart hackOS Creator with \"Run as administrator\".".to_string())
     } else {
         match method {
             Some("pkexec") => (true, "You will be asked for your password when the USB drive is written.".to_string()),
@@ -88,7 +88,7 @@ fn ensure_can_write() -> Result<(), AppError> {
     }
     if process::elevation_method().is_none() {
         return Err(AppError::new("ELEVATION_UNAVAILABLE", "No way to obtain administrator rights for writing the USB drive")
-            .with_suggestion("Install polkit (pkexec) and run OpCore-OneClick from a desktop session."));
+            .with_suggestion("Install polkit (pkexec) and run hackOS Creator from a desktop session."));
     }
     Ok(())
 }
@@ -98,7 +98,7 @@ fn resolve_efi(efi_path: &str, paths: &AppPaths) -> Result<PathBuf, AppError> {
     let root = payload::resolve_efi_root(Path::new(efi_path))?;
     let builds = paths.builds.canonicalize()?;
     if !root.starts_with(&builds) {
-        return Err(AppError::new("EFI_OUTSIDE_BUILDS", "Only EFI folders built by OpCore-OneClick can be flashed")
+        return Err(AppError::new("EFI_OUTSIDE_BUILDS", "Only EFI folders built by hackOS Creator can be flashed")
             .with_context(serde_json::json!({ "path": efi_path })));
     }
     Ok(root)

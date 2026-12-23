@@ -124,5 +124,5 @@ def boot(root, scratch, recovery):
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory(prefix="oneclick-uefi-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="hackos-uefi-") as temporary:
         boot(Path(sys.argv[1]).resolve(), Path(temporary), "--recovery" in sys.argv[2:])

@@ -1,0 +1,104 @@
+{
+  "cpu": {
+    "name": "12th Gen Intel(R) Core(TM) i5-12400F",
+    "vendor": "intel",
+    "platform": "alder_lake",
+    "codename": "Alder Lake-S",
+    "family": 6,
+    "model": 151,
+    "stepping": 5,
+    "cores": 6,
+    "threads": 12,
+    "isMobile": false,
+    "hasAvx2": true,
+    "hasSse42": true,
+    "isHybrid": false
+  },
+  "formFactor": "desktop",
+  "vm": null,
+  "gpus": [
+    {
+      "name": "NVIDIA GeForce RTX 3060",
+      "vendor": "nvidia",
+      "family": "nvidia_modern",
+      "vendorId": "10de",
+      "deviceId": "2504",
+      "subsystemId": null,
+      "isIgpu": false,
+      "pciPath": "PciRoot(0x0)/Pci(0x1,0x0)/Pci(0x0,0x0)",
+      "acpiPath": "\\_SB.PC00.PEG1.PEGP",
+      "vramMb": 12288,
+      "disabled": false
+    }
+  ],
+  "audio": {
+    "codecName": "Realtek ALC897",
+    "codecId": 283904151,
+    "controllerVendorId": "8086",
+    "controllerDeviceId": "7ad0",
+    "controllerPciPath": "PciRoot(0x0)/Pci(0x1f,0x3)",
+    "layoutId": null
+  },
+  "ethernet": [
+    {
+      "name": "Realtek PCIe GbE Family Controller",
+      "bus": "pci",
+      "vendorId": "10ec",
+      "deviceId": "8168",
+      "subsystemId": "15731025",
+      "pciPath": null,
+      "macAddress": "02:00:00:12:34:56"
+    }
+  ],
+  "wifi": {
+    "name": "Intel(R) Wi-Fi 6 AX201 160MHz",
+    "bus": "pci",
+    "vendorId": "8086",
+    "deviceId": "7af0",
+    "subsystemId": "00748086",
+    "pciPath": "PciRoot(0x0)/Pci(0x14,0x3)",
+    "macAddress": "02:00:00:12:34:57"
+  },
+  "bluetooth": {
+    "name": "Intel(R) Wireless Bluetooth(R)",
+    "bus": "usb",
+    "vendorId": "8087",
+    "deviceId": "0026",
+    "subsystemId": null,
+    "pciPath": null,
+    "macAddress": null
+  },
+  "input": {
+    "keyboardBus": "usb",
+    "touchpadBus": null,
+    "touchpadVendor": null,
+    "touchpadHid": null,
+    "hasTouchscreen": false
+  },
+  "storage": [
+    {
+      "name": "WDC PC SN530",
+      "kind": "nvme",
+      "vendorId": null,
+      "deviceId": null,
+      "sizeBytes": 1024209543168
+    },
+    {
+      "name": "SPCC M.2 PCIe SSD",
+      "kind": "nvme",
+      "vendorId": null,
+      "deviceId": null,
+      "sizeBytes": 256060514304
+    }
+  ],
+  "motherboardVendor": "Acer",
+  "motherboardModel": "Nitro N50-640",
+  "chipset": "B660",
+  "ramGb": 16,
+  "hasBattery": false,
+  "firmwareUefi": true,
+  "acpi": null,
+  "acpiTablesDir": null,
+  "source": "scan",
+  "scanConfidence": 0.92
+}

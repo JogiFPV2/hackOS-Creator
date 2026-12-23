@@ -1,4 +1,4 @@
-/** English UI strings. Every key must also exist in `tr.ts` (enforced by the type and a test). */
+/** English UI strings. Every key must also exist in `pl.ts` and `tr.ts` (enforced by the type and a test). */
 export const en = {
   // Common
   'common.add': 'Add',
@@ -25,7 +25,7 @@ export const en = {
   'error.suggestion': 'What to try',
   'error.unknown': 'Something went wrong, and no reason was given.',
   'error.ipcUnavailable': 'The desktop backend is not available in this window.',
-  'error.ipcUnavailableHint': 'Start OpCore-OneClick as a desktop app instead of opening it in a web browser.',
+  'error.ipcUnavailableHint': 'Start hackOS Creator as a desktop app instead of opening it in a web browser.',
   'error.hint.network': 'Check the internet connection (and any proxy or firewall), then try again.',
   'error.hint.rateLimited': 'GitHub limits how often its release list can be read without signing in. Wait a while and try again, or turn off "Use latest releases" in Settings.',
   'error.hint.busy': 'Another operation is still running. Wait for it to finish, then try again.',
@@ -210,7 +210,7 @@ export const en = {
   'host.appleSilicon.body': 'Apple silicon Macs run macOS natively and cannot boot an OpenCore EFI, so the scan of this Mac cannot be used to build one.',
   'host.appleProfile.title': 'This profile describes an Apple silicon Mac',
   'host.appleProfile.body': 'Apple silicon Macs run macOS natively and cannot boot an OpenCore EFI. Import the profile of the PC you want to install macOS on, or enter its hardware by hand.',
-  'host.otherPc': 'To build an EFI for another PC, run OpCore-OneClick on that PC (Windows or Linux), export its profile and import it here, or enter its hardware by hand.',
+  'host.otherPc': 'To build an EFI for another PC, run hackOS Creator on that PC (Windows or Linux), export its profile and import it here, or enter its hardware by hand.',
   'host.realMac.title': 'This looks like a real Mac',
   'host.realMac.body': 'Macs boot macOS without an OpenCore EFI from this app. The scan describes this Mac, not the PC you want to install macOS on.',
   'host.hackintosh.title': 'Scanned on macOS',
@@ -327,7 +327,7 @@ export const en = {
   'compat.noComponents': 'No component details.',
   'compat.expertOption': 'Expert option',
   'compat.expertTitle': 'Expert option: {version}',
-  'compat.expertBody': 'This release runs on this hardware only through workarounds, such as CryptexFixup or telemetrap for a CPU past its native limit, or post-install root patches. The details are listed above.',
+  'compat.expertBody': 'This release runs on this hardware only through workarounds, such as a graphics driver installed afterwards, CryptexFixup or telemetrap for a CPU past its native limit, or post-install root patches. The details are listed above.',
   'compat.expertAccept': 'I understand the risks and want to continue',
   'compat.expertBodyNotes': 'This release is supported, but the check reported problems that block a normal install. Continue only if you know how to fix them.',
   'compat.expertRisk.updates': 'macOS updates can remove the workaround or need it applied again; small (delta) updates are often unavailable.',
@@ -600,6 +600,7 @@ export const en = {
   'settings.host': 'System',
   'settings.session': 'Session',
   'settings.repo': 'Project on GitHub',
+  'settings.basedOn': 'Based on OpCore-OneClick by redpersongpt (Apache-2.0)',
   'settings.updates': 'Updates',
   'settings.checkNow': 'Check now',
   'settings.checking': 'Checking for updates…',

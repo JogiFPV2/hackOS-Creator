@@ -12,7 +12,7 @@ use crate::services::http::Downloader;
 use crate::APP_VERSION;
 
 /// GitHub repository whose releases are the app's updates.
-const RELEASES_REPO: &str = "redpersongpt/OpCore-OneClick";
+const RELEASES_REPO: &str = "JogiFPV2/hackOS-Creator";
 /// Release notes longer than this are cut (the UI links to the full page).
 const MAX_NOTES_CHARS: usize = 4000;
 

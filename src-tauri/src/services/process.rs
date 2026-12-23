@@ -311,7 +311,7 @@ pub async fn run_elevated_script(script: &str, timeout: Duration) -> Result<Comm
 
 pub fn admin_required() -> AppError {
     AppError::new("ADMIN_REQUIRED", "Writing a USB drive needs administrator rights")
-        .with_suggestion("Close OpCore-OneClick and start it again with \"Run as administrator\".")
+        .with_suggestion("Close hackOS Creator and start it again with \"Run as administrator\".")
 }
 
 /// Private (0700) scratch directory for one elevated run. The script sees it
@@ -445,7 +445,7 @@ async fn launch_elevated(wrapper: &str, timeout: Duration) -> Result<CommandOutp
         "ELEVATION_UNAVAILABLE",
         "Neither pkexec nor sudo is available to run the disk operation as root",
     )
-    .with_suggestion("Install polkit (pkexec) or run OpCore-OneClick from a desktop session with an authentication agent."))
+    .with_suggestion("Install polkit (pkexec) or run hackOS Creator from a desktop session with an authentication agent."))
 }
 
 #[cfg(target_os = "macos")]
@@ -466,7 +466,7 @@ pub fn macos_admin_applescript(wrapper: &str) -> String {
     let literal = wrapper.replace('\\', "\\\\").replace('"', "\\\"");
     format!(
         "with timeout of 7200 seconds\n\
-         do shell script \"/bin/sh \" & quoted form of \"{literal}\" with prompt \"OpCore-OneClick needs your password to erase and write the selected USB drive.\" with administrator privileges without altering line endings\n\
+         do shell script \"/bin/sh \" & quoted form of \"{literal}\" with prompt \"hackOS Creator needs your password to erase and write the selected USB drive.\" with administrator privileges without altering line endings\n\
          end timeout"
     )
 }

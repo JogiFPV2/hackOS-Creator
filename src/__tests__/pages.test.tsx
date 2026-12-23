@@ -193,7 +193,7 @@ describe('Scan page: where the scan ran', () => {
     useWizard.getState().complete('welcome');
     renderEn(<Scan />);
     expect(await screen.findByText('The ACPI tables could not be read')).toBeInTheDocument();
-    expect(screen.getByText('sudo -EH opcore-oneclick')).toBeInTheDocument();
+    expect(screen.getByText('sudo -EH hackos-creator')).toBeInTheDocument();
     expect(screen.getByText('xhost +si:localuser:root')).toBeInTheDocument();
     expect(useWizard.getState().step).toBe('scan');
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
@@ -322,7 +322,7 @@ describe('Settings', () => {
     useApp.setState({
       settingsOpen: true,
       info: { version: '5.1.0', opencoreVersion: '1.0.8', hostOs: 'windows', arch: 'x86_64' },
-      update: { current: '5.1.0', latest: '5.2.0', updateAvailable: true, url: 'https://github.com/redpersongpt/OpCore-OneClick/releases/tag/v5.2.0', notes: null },
+      update: { current: '5.1.0', latest: '5.2.0', updateAvailable: true, url: 'https://github.com/JogiFPV2/hackOS-Creator/releases/tag/v5.2.0', notes: null },
     });
   });
 
@@ -339,7 +339,7 @@ describe('Settings', () => {
     renderEn(<Settings />);
     fireEvent.click(await screen.findByRole('button', { name: 'Open the release page' }));
     await waitFor(() =>
-      expect(shell.open).toHaveBeenCalledWith('https://github.com/redpersongpt/OpCore-OneClick/releases/tag/v5.2.0'),
+      expect(shell.open).toHaveBeenCalledWith('https://github.com/JogiFPV2/hackOS-Creator/releases/tag/v5.2.0'),
     );
   });
 
@@ -372,7 +372,7 @@ describe('Settings', () => {
     expect(screen.getByText(/each download uses the SHA-256 recorded in this version/)).toBeInTheDocument();
     fireEvent.click(toggle);
     expect(useBuild.getState().draft.useLatestReleases).toBe(true);
-    expect(window.localStorage.getItem('oneclick.useLatestReleases')).toBe('true');
+    expect(window.localStorage.getItem('hackos.useLatestReleases')).toBe('true');
     // "Start over" keeps the preference.
     resetAll();
     expect(useBuild.getState().draft.useLatestReleases).toBe(true);
@@ -558,7 +558,7 @@ describe('error panel', () => {
     message: 'Writing a USB drive needs administrator rights',
     severity: 'error' as const,
     recoverable: false,
-    suggestion: 'Close OpCore-OneClick and start it again with "Run as administrator".',
+    suggestion: 'Close hackOS Creator and start it again with "Run as administrator".',
     context: null,
   };
 

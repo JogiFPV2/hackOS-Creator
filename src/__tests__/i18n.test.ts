@@ -16,11 +16,11 @@ import { TROUBLE_CATEGORIES, TROUBLESHOOTING } from '../content/troubleshoot';
 import { DICTIONARIES, interpolate, translate } from '../i18n';
 import { en } from '../i18n/en';
 import { detectLanguage, LANGUAGES } from '../i18n/lang';
-import { tr } from '../i18n/tr';
 import { BUILD_PHASES } from '../lib/buildProgress';
 import { COMPONENT_IDS, ERROR_HINT_CODES, errorHint } from '../lib/labels';
 import { STEPS } from '../stores/wizard';
 
+const translations = LANGUAGES.filter((l) => l.id !== 'en').map((l) => l.id);
 const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
 function sourceFiles(dir: string): string[] {
@@ -54,12 +54,12 @@ describe('guide for the finished EFI', () => {
 });
 
 describe('i18n dictionaries', () => {
-  it('every key exists in both languages', () => {
-    expect(Object.keys(tr).sort()).toEqual(Object.keys(en).sort());
-    for (const lang of LANGUAGES) expect(DICTIONARIES[lang.id]).toBeDefined();
+  it.each(translations)('%s has every key', (lang) => {
+    expect(Object.keys(DICTIONARIES[lang]).sort()).toEqual(Object.keys(en).sort());
   });
 
-  it('no translation is empty and placeholders match', () => {
+  it.each(translations)('%s has no empty translation and matching placeholders', (lang) => {
+    const tr = DICTIONARIES[lang];
     for (const key of Object.keys(en) as (keyof typeof en)[]) {
       expect(en[key].trim(), key).not.toBe('');
       expect(tr[key].trim(), key).not.toBe('');
@@ -113,18 +113,20 @@ describe('i18n dictionaries', () => {
     expect(ERROR_HINT_CODES.map(errorHint).filter((key) => key === null || !(key in en))).toEqual([]);
   });
 
-  it('sentences are translated, not copied from English', () => {
+  it.each(translations)('%s sentences are translated, not copied from English', (lang) => {
+    const tr = DICTIONARIES[lang];
     const words = (s: string) => s.replace(/\{\w+\}/g, '').match(/[A-Za-z]{2,}/g) ?? [];
     const copied = (Object.keys(en) as (keyof typeof en)[]).filter((key) => words(en[key]).length >= 3 && tr[key] === en[key]);
     expect(copied).toEqual([]);
   });
 
-  it('troubleshooting entries are written in both languages', () => {
+  it.each(translations)('%s has every troubleshooting entry', (lang) => {
     const ids = new Set<string>();
     for (const entry of TROUBLESHOOTING) {
       expect(ids.has(entry.id), entry.id).toBe(false);
       ids.add(entry.id);
-      const { en: e, tr: t } = entry.text;
+      const e = entry.text.en;
+      const t = entry.text[lang];
       for (const field of ['symptoms', 'causes', 'fixes'] as const) {
         expect(e[field].length, `${entry.id}.${field}`).toBeGreaterThan(0);
         expect(t[field].length, `${entry.id}.${field}`).toBe(e[field].length);
@@ -145,10 +147,10 @@ describe('i18n dictionaries', () => {
     expect(all).toContain('IntelBTPatcher');
   });
 
-  it('post-install guide is written in both languages', () => {
-    expect(POST_INSTALL.tr.map((s) => s.id)).toEqual(POST_INSTALL.en.map((s) => s.id));
+  it.each(translations)('%s has the whole post-install guide', (lang) => {
+    expect(POST_INSTALL[lang].map((s) => s.id)).toEqual(POST_INSTALL.en.map((s) => s.id));
     POST_INSTALL.en.forEach((step, i) => {
-      expect(POST_INSTALL.tr[i].steps.length, step.id).toBe(step.steps.length);
+      expect(POST_INSTALL[lang][i].steps.length, step.id).toBe(step.steps.length);
     });
     expect(POST_INSTALL.en.map((s) => s.id)).toEqual(expect.arrayContaining(['copy-efi', 'usb-map', 'root-patch']));
   });
@@ -181,6 +183,7 @@ describe('translate', () => {
     expect(detectLanguage('tr-TR')).toBe('tr');
     expect(detectLanguage(['de-DE', 'tr'])).toBe('tr');
     expect(detectLanguage(['en-GB', 'tr-TR'])).toBe('en');
+    expect(detectLanguage('pl-PL')).toBe('pl');
     expect(detectLanguage('fr-FR')).toBe('en');
     expect(detectLanguage(undefined)).toBe('en');
   });

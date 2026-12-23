@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 
 use app_lib::build::{self, progress::NoProgress, BuildEnv};
 use app_lib::contracts::ArtifactStatus;
+use app_lib::domain::gpu_db::ExternalDriver;
+use app_lib::domain::nvidia_profile;
 use app_lib::safety::payload;
 use app_lib::services::http::Downloader;
 use app_lib::tasks::cancellation::CancellationToken;
@@ -52,6 +54,12 @@ async fn network_fixture_builds() {
                 let problem = format!("{case}: missing {missing:?}, validation {validation:?}");
                 eprintln!("{problem}");
                 failures.push(problem);
+                continue;
+            }
+            let nvidia = result.plan.external_graphics == Some(ExternalDriver::NvidiaMetal);
+            let second = Path::new(&result.efi_path).join("EFI/OC").join(nvidia_profile::CONFIG_FILE);
+            if second.is_file() != nvidia || result.warnings.iter().any(|w| w.contains(nvidia_profile::CONFIG_FILE)) {
+                failures.push(format!("{case}: NVIDIA config missing, unexpected or invalid: {:?}", result.warnings));
                 continue;
             }
             match payload::inspect_efi(Path::new(&result.efi_path)) {

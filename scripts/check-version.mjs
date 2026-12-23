@@ -45,7 +45,7 @@ function tauriConfigVersion() {
 
 const lock = JSON.parse(read('package-lock.json'));
 const cargoToml = read('src-tauri/Cargo.toml');
-const crateName = cargoToml.match(/^name\s*=\s*"([^"]+)"/m)?.[1] ?? 'opcore-oneclick';
+const crateName = cargoToml.match(/^name\s*=\s*"([^"]+)"/m)?.[1] ?? 'hackos-creator';
 const sources = {
   'package.json': JSON.parse(read('package.json')).version,
   'package-lock.json': lock.version,
