@@ -47,19 +47,32 @@ with open(sys.argv[1], "wb") as image:
     image.seek((SECTORS - 33) * SECTOR)
     image.write(entries + header(SECTORS - 1, 1, SECTORS - 33))
 PY
-disk=$(hdiutil attach -nomount -imagekey diskimage-class=CRawDiskImage "$work/disk.img" | awk 'NR==1 {print $1}')
-name=${disk#/dev/}
-sleep 2
+attach() {
+  disk=$(hdiutil attach -nomount -imagekey diskimage-class=CRawDiskImage "$work/disk.img" | awk 'NR==1 {print $1}')
+  name=${disk#/dev/}
+  sleep 2
+}
+attach
 sudo newfs_msdos -F 32 -v OPENCORE "/dev/r${name}s2"
 sudo newfs_msdos -F 32 -v RECOVERY "/dev/r${name}s3"
-diskutil list "$disk"
+# Attach again: macOS reads the volume names when a disk appears.
+hdiutil detach "$disk" -force
+attach
+diskutil list "$disk" | tee "$work/before"
+grep RECOVERY "$work/before" | grep -q "${name}s3"
 
 sudo diskutil addPartition "${name}s3" APFS macOS 0
 diskutil list "$disk"
 
-test "$(diskutil info -plist "${name}s2" | plutil -extract TotalSize raw -)" = 536870912
-test "$(diskutil info -plist "${name}s3" | plutil -extract TotalSize raw -)" = 10737418240
-free=$(diskutil info -plist /Volumes/macOS | plutil -extract APFSContainerSize raw -)
-[ "$free" -gt 60000000000 ]
-diskutil info "${name}s3" | grep -q RECOVERY
+value() {
+  diskutil info -plist "$1" > "$work/info.plist"
+  plutil -extract "$2" raw -o - "$work/info.plist"
+}
+set -x
+[ "$(value "${name}s2" TotalSize)" = 536870912 ]
+[ "$(value "${name}s3" TotalSize)" = 10737418240 ]
+[ "$(value "${name}s3" VolumeName)" = RECOVERY ]
+[ "$(value /Volumes/macOS FilesystemType)" = apfs ]
+[ "$(value "${name}s4" TotalSize)" -gt 60000000000 ]
+set +x
 echo "macOS created an APFS volume behind the EFI and RECOVERY partitions."
