@@ -1,0 +1,28 @@
+name: Windows boot script
+
+# Runs tools/windows-boot on virtual disks.
+on:
+  push:
+    branches: [main]
+    paths: ['tools/windows-boot/**', '.github/workflows/windows-boot.yml']
+  pull_request:
+    paths: ['tools/windows-boot/**', '.github/workflows/windows-boot.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-boot-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Virtual disks
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test in Windows PowerShell 5.1
+        shell: powershell
+        run: ./tools/windows-boot/test.ps1
