@@ -576,6 +576,8 @@ export const tr: Record<MessageKey, string> = {
   'recovery.phase.failed': 'Başarısız',
 
   'offline.title': 'İnternetsiz kurulum',
+  'offline.hintInternal': 'Tam macOS yükleyicisini diskin üçüncü bölümüne (20 GB) koyar.',
+  'offline.includeHintInternal': 'Yaklaşık 110 GB veya daha büyük bir disk ve bu bilgisayarda yaklaşık 18 GB boş alan gerekir. Bu olmadan macOS kurulum sırasında indirilir.',
   'offline.hint': 'Tam macOS yükleyicisini USB belleğin ikinci bölümüne koyar.',
   'offline.include': 'Tam {version} yükleyicisini ekle',
   'offline.includeHint': 'En az 32 GB USB bellek ve bu bilgisayarda yaklaşık 18 GB boş alan gerekir. Bu olmadan macOS kurulum sırasında indirilir.',
@@ -605,6 +607,7 @@ export const tr: Record<MessageKey, string> = {
   'flash.willWrite': 'Diskte şunlar olacak',
   'flash.writeEfi': 'Bu oturumda derlenen OpenCore EFI',
   'flash.writeRecovery': '{version} kurtarma görüntüsü',
+  'flash.writeInstallerInternal': 'Tam {version} yükleyicisini içeren HACKOS bölümü (20 GB)',
   'flash.writeInstaller': 'İkinci bölümde tam {version} yükleyicisi',
   'flash.typeToConfirm': 'Onaylamak için disk boyutunu yazın:',
   'flash.typeToConfirmName': 'Aynı boyutta başka bir disk var. Onaylamak için boyutu ve aygıt adını yazın:',

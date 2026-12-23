@@ -576,6 +576,8 @@ export const pl: Record<MessageKey, string> = {
   'recovery.phase.failed': 'Niepowodzenie',
 
   'offline.title': 'Instalacja bez internetu',
+  'offline.hintInternal': 'Zapisuje pełny instalator macOS na trzeciej partycji dysku (20 GB).',
+  'offline.includeHintInternal': 'Wymaga dysku o pojemności około 110 GB lub większej i około 18 GB wolnego miejsca na tym komputerze. Bez tej opcji macOS pobiera się podczas instalacji.',
   'offline.hint': 'Zapisuje pełny instalator macOS na drugiej partycji pendrive’a.',
   'offline.include': 'Dodaj pełny instalator {version}',
   'offline.includeHint': 'Wymaga pendrive’a 32 GB lub większego i około 18 GB wolnego miejsca na tym komputerze. Bez tej opcji macOS pobiera się podczas instalacji.',
@@ -605,6 +607,7 @@ export const pl: Record<MessageKey, string> = {
   'flash.willWrite': 'Na nośniku znajdzie się',
   'flash.writeEfi': 'EFI z OpenCore zbudowane w tej sesji',
   'flash.writeRecovery': 'Obraz Recovery dla {version}',
+  'flash.writeInstallerInternal': 'Partycja HACKOS (20 GB) z pełnym instalatorem {version}',
   'flash.writeInstaller': 'Pełny instalator {version} na drugiej partycji',
   'flash.typeToConfirm': 'Aby potwierdzić, wpisz pojemność nośnika:',
   'flash.typeToConfirmName': 'Inny nośnik ma taką samą pojemność. Aby potwierdzić, wpisz pojemność i nazwę urządzenia:',

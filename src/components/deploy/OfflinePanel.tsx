@@ -19,6 +19,7 @@ export function OfflinePanel({ target, disabled }: { target: MacOsVersion; disab
   const t = useT();
   const offline = useDeploy((s) => s.offline);
   const setOffline = useDeploy((s) => s.setOffline);
+  const internal = useDeploy((s) => s.place === 'internal_disk');
   const s = useInstaller();
   const info = s.infoFor === target ? s.info : null;
   const downloading = s.downloading === target;
@@ -29,13 +30,13 @@ export function OfflinePanel({ target, disabled }: { target: MacOsVersion; disab
   if (!info?.supported) return null;
 
   return (
-    <Section title={t('offline.title')} description={t('offline.hint')}>
+    <Section title={t('offline.title')} description={t(internal ? 'offline.hintInternal' : 'offline.hint')}>
       <div className="space-y-3">
         <Toggle
           checked={offline}
           onChange={setOffline}
           label={t('offline.include', { version: macosLabel(target) })}
-          description={t('offline.includeHint')}
+          description={t(internal ? 'offline.includeHintInternal' : 'offline.includeHint')}
           disabled={disabled || downloading}
         />
         {offline &&

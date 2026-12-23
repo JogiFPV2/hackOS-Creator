@@ -574,6 +574,8 @@ export const en = {
   'recovery.phase.failed': 'Failed',
 
   'offline.title': 'Installation without internet',
+  'offline.hintInternal': 'Puts the full macOS installer on a third partition (20 GB) of the disk.',
+  'offline.includeHintInternal': 'Needs a disk of about 110 GB or more and about 18 GB of free space on this computer. Without it, macOS is downloaded during the installation.',
   'offline.hint': 'Puts the full macOS installer on a second partition of the USB drive.',
   'offline.include': 'Add the full {version} installer',
   'offline.includeHint': 'Needs a USB drive of 32 GB or more and about 18 GB of free space on this computer. Without it, macOS is downloaded during the installation.',
@@ -603,6 +605,7 @@ export const en = {
   'flash.willWrite': 'The drive will contain',
   'flash.writeEfi': 'The OpenCore EFI built in this session',
   'flash.writeRecovery': 'The {version} recovery image',
+  'flash.writeInstallerInternal': 'HACKOS partition (20 GB) with the full {version} installer',
   'flash.writeInstaller': 'The full {version} installer on a second partition',
   'flash.typeToConfirm': 'To confirm, type the drive size:',
   'flash.typeToConfirmName': 'Another drive has the same size. To confirm, type the size and the device name:',

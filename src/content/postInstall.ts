@@ -2,7 +2,7 @@ import type { BuildPlan, BuildResult } from '../bridge/types';
 import type { Localized } from '../i18n/lang';
 
 export interface GuideStep {
-  id: 'boot' | 'boot-offline' | 'boot-internal' | 'boot-order' | 'copy-efi' | 'usb-map' | 'tahoe-audio' | 'root-patch' | 'nvidia-metal' | 'intel-xe' | 'rembrandt' | 'intel-wifi' | 'simple-mtk' | 'iservices' | 'backup';
+  id: 'boot' | 'boot-offline' | 'boot-internal' | 'boot-internal-offline' | 'boot-order' | 'copy-efi' | 'usb-map' | 'tahoe-audio' | 'root-patch' | 'nvidia-metal' | 'intel-xe' | 'rembrandt' | 'intel-wifi' | 'simple-mtk' | 'iservices' | 'backup';
   title: string;
   body: string;
   /** Text between backticks is a command to type. */
@@ -88,6 +88,23 @@ const EN: GuideStep[] = [
       "Keep choosing the macOS installer / the disk name in the picker until the first macOS setup screen appears.",
     ],
     link: 'https://dortania.github.io/OpenCore-Install-Guide/installation/installation-process.html',
+  },
+  {
+    id: 'boot-internal-offline',
+    title: "Install macOS from the internal disk without internet",
+    body: "The disk now has the partitions EFI, RECOVERY and HACKOS (the full installer). The rest is free, and macOS goes there. No network is needed.",
+    steps: [
+      "Open the firmware boot menu (often F8, F11 or F12) and pick the disk you prepared (UEFI entry).",
+      "In the OpenCore picker choose the recovery entry (“macOS Base System” or similar).",
+      "Open Utilities → Terminal and find the disk by its size and the partitions RECOVERY and HACKOS: `diskutil list`",
+      "Create the macOS partition in the free space. Replace disk0s4 with the identifier of the HACKOS partition: `diskutil addPartition disk0s4 APFS macOS 0`",
+      "Do not erase the whole disk in Disk Utility: that would delete the partitions you are starting from.",
+      "Start the script: `bash /Volumes/HACKOS/install.sh`",
+      "If the file is not found, mount the partition first (disk0s4 is HACKOS again), then repeat the command above: `mkdir /Volumes/HACKOS` and `mount_exfat /dev/disk0s4 /Volumes/HACKOS`",
+      "Type the number of the volume “macOS”. The script unpacks the installer and opens it; keep the Terminal window open.",
+      "Keep choosing the macOS installer / the disk name in the picker until the first macOS setup screen appears.",
+    ],
+    link: 'https://github.com/corpnewt/UnPlugged',
   },
   {
     id: 'boot-order',
@@ -270,6 +287,23 @@ const PL: GuideStep[] = [
     link: 'https://dortania.github.io/OpenCore-Install-Guide/installation/installation-process.html',
   },
   {
+    id: 'boot-internal-offline',
+    title: "Zainstaluj macOS z dysku wewnętrznego bez internetu",
+    body: "Na dysku są teraz partycje EFI, RECOVERY i HACKOS (pełny instalator). Reszta jest wolna i tam trafi macOS. Sieć nie jest potrzebna.",
+    steps: [
+      "Otwórz menu startowe firmware’u (często F8, F11 lub F12) i wybierz przygotowany dysk (wpis UEFI).",
+      "W menu OpenCore wybierz wpis Recovery („macOS Base System” lub podobny).",
+      "Otwórz Narzędzia → Terminal i znajdź dysk po pojemności oraz partycjach RECOVERY i HACKOS: `diskutil list`",
+      "Utwórz partycję macOS w wolnym miejscu. Zamiast disk0s4 wpisz identyfikator partycji HACKOS: `diskutil addPartition disk0s4 APFS macOS 0`",
+      "Nie wymazuj całego dysku w Narzędziu dyskowym: zniknęłyby partycje, z których właśnie startujesz.",
+      "Uruchom skrypt: `bash /Volumes/HACKOS/install.sh`",
+      "Jeśli pliku nie znaleziono, najpierw zamontuj partycję (disk0s4 to znowu HACKOS), a potem powtórz polecenie powyżej: `mkdir /Volumes/HACKOS` oraz `mount_exfat /dev/disk0s4 /Volumes/HACKOS`",
+      "Wpisz numer woluminu „macOS”. Skrypt rozpakuje instalator i go otworzy; nie zamykaj okna Terminala.",
+      "Wybieraj w menu instalator macOS lub nazwę dysku, aż pojawi się pierwszy ekran konfiguracji macOS.",
+    ],
+    link: 'https://github.com/corpnewt/UnPlugged',
+  },
+  {
     id: 'boot-order',
     title: "Ustaw OpenCore jako pierwszy",
     body: "EFI jest już na dysku z macOS, więc nie trzeba nic kopiować.",
@@ -450,6 +484,23 @@ const TR: GuideStep[] = [
     link: 'https://dortania.github.io/OpenCore-Install-Guide/installation/installation-process.html',
   },
   {
+    id: 'boot-internal-offline',
+    title: "macOS’u dahili diskten internetsiz yükleyin",
+    body: "Diskte artık EFI, RECOVERY ve HACKOS (tam yükleyici) bölümleri var. Kalan alan boş ve macOS oraya kurulur. Ağ gerekmez.",
+    steps: [
+      "Firmware önyükleme menüsünü açın (genellikle F8, F11 veya F12) ve hazırladığınız diski seçin (UEFI girdisi).",
+      "OpenCore menüsünde kurtarma girdisini seçin (“macOS Base System” veya benzeri).",
+      "Yardımcı Programlar → Terminal’i açın ve diski boyutundan ve RECOVERY ile HACKOS bölümlerinden bulun: `diskutil list`",
+      "Boş alanda macOS bölümünü oluşturun. disk0s4 yerine HACKOS bölümünün tanımlayıcısını yazın: `diskutil addPartition disk0s4 APFS macOS 0`",
+      "Disk İzlencesi’nde diskin tamamını silmeyin: başlattığınız bölümler de silinir.",
+      "Betiği başlatın: `bash /Volumes/HACKOS/install.sh`",
+      "Dosya bulunamazsa önce bölümü bağlayın (disk0s4 yine HACKOS’tur), sonra yukarıdaki komutu yineleyin: `mkdir /Volumes/HACKOS` ve `mount_exfat /dev/disk0s4 /Volumes/HACKOS`",
+      "“macOS” biriminin numarasını yazın. Betik yükleyiciyi açar; Terminal penceresini kapatmayın.",
+      "İlk macOS kurulum ekranı gelene kadar menüde macOS yükleyicisini / disk adını seçmeye devam edin.",
+    ],
+    link: 'https://github.com/corpnewt/UnPlugged',
+  },
+  {
     id: 'boot-order',
     title: "Önce OpenCore başlasın",
     body: "EFI zaten macOS diskinde, kopyalanacak bir şey yok.",
@@ -591,7 +642,9 @@ export function guideFor(steps: readonly GuideStep[], ctx: GuideContext): GuideS
   return steps.filter((s) => {
     if (s.id === 'boot') return !ctx.offline && !ctx.internal;
     if (s.id === 'boot-offline') return ctx.offline === true && !ctx.internal;
-    if (s.id === 'boot-internal' || s.id === 'boot-order') return ctx.internal === true;
+    if (s.id === 'boot-internal') return ctx.internal === true && !ctx.offline;
+    if (s.id === 'boot-internal-offline') return ctx.internal === true && ctx.offline === true;
+    if (s.id === 'boot-order') return ctx.internal === true;
     // The EFI is on the internal disk already.
     if (s.id === 'copy-efi') return !ctx.internal;
     if (s.id === 'nvidia-metal') return ctx.externalGraphics === 'nvidia_metal';

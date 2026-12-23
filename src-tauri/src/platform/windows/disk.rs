@@ -22,7 +22,7 @@ use crate::safety::flash_plan::{
     format_error_is_transient, format_volume_ps, internal_minimum_disk_bytes, is_esp, minimum_disk_bytes, offline_boot_volume_mb, offline_minimum_disk_bytes, parse_diskpart_result, parse_format_volume_result,
     parse_partition_number, parse_volume_root, partition_capacity, windows_diskpart_ps, windows_partition_query_ps,
     windows_gpt_type_ps, windows_partition_sizes, windows_volume_query_ps, DiskpartResult, FlashPhase, FormatVolumeResult,
-    VolumeFormat, WindowsIdentity, INSTALLER_LABEL, INTERNAL_EFI_MB, INTERNAL_RECOVERY_MB,
+    VolumeFormat, WindowsIdentity, INSTALLER_LABEL, INTERNAL_EFI_MB, INTERNAL_INSTALLER_MB, INTERNAL_RECOVERY_MB,
     RECOVERY_LABEL, VOLUME_LABEL,
 };
 use crate::safety::payload::{
@@ -319,21 +319,27 @@ async fn write_disk(
     let fat32 = |size_mb, label| NewVolume { size_mb: Some(size_mb), format: VolumeFormat::Fat32, label };
     let boot = |size_mb| fat32(size_mb, VOLUME_LABEL);
     let internal = target == InstallTarget::InternalDisk;
+    let exfat = |size_mb| NewVolume { size_mb, format: VolumeFormat::ExFat, label: INSTALLER_LABEL };
     // Layouts to try: smaller FAT32 volumes follow when Windows refuses a large one.
     let layouts: Vec<Vec<NewVolume>> = match installer {
         _ if internal => {
             let recovery = recovery.ok_or_else(|| {
                 AppError::new("RECOVERY_NOT_READY", "An internal disk needs the macOS recovery image to start the installation")
             })?;
-            let minimum = internal_minimum_disk_bytes(required_capacity(efi, None), recovery.total_bytes())?;
+            let minimum = internal_minimum_disk_bytes(
+                required_capacity(efi, None),
+                recovery.total_bytes(),
+                installer.map(installer_capacity),
+            )?;
             check_capacity(disk.size_bytes, minimum)?;
             // The rest of the disk stays unallocated for macOS.
-            vec![vec![boot(INTERNAL_EFI_MB), fat32(INTERNAL_RECOVERY_MB, RECOVERY_LABEL)]]
+            let mut layout = vec![boot(INTERNAL_EFI_MB), fat32(INTERNAL_RECOVERY_MB, RECOVERY_LABEL)];
+            layout.extend(installer.map(|_| exfat(Some(INTERNAL_INSTALLER_MB))));
+            vec![layout]
         }
         Some(installer) => {
             check_capacity(disk.size_bytes, offline_minimum_disk_bytes(needed, installer_capacity(installer))?)?;
-            let rest = NewVolume { size_mb: None, format: VolumeFormat::ExFat, label: INSTALLER_LABEL };
-            vec![vec![boot(offline_boot_volume_mb(needed)), rest]]
+            vec![vec![boot(offline_boot_volume_mb(needed)), exfat(None)]]
         }
         None => {
             check_capacity(disk.size_bytes, minimum_disk_bytes(needed)?)?;
@@ -380,8 +386,9 @@ async fn write_disk(
         CopyStage::Recovery => report(FlashPhase::CopyRecovery, fraction, message),
     })
     .await?;
-    let second = installer.filter(|_| !internal).zip(roots.get(1));
-    if let Some((installer, root)) = second {
+    // The full installer is on the last volume of both layouts.
+    let full = installer.zip(roots.last());
+    if let Some((installer, root)) = full {
         copy_installer(root, installer, &|fraction, message| report(FlashPhase::CopyInstaller, fraction, message)).await?;
     }
 
@@ -392,7 +399,7 @@ async fn write_disk(
     }
     let found = read_target_from(root, recovery_root, efi, recovery).await?;
     verify_target(efi, recovery, &found)?;
-    if let Some((installer, root)) = second {
+    if let Some((installer, root)) = full {
         flush_volume(root).await;
         verify_installer(root, installer, &|fraction, message| report(FlashPhase::Verify, fraction, message)).await?;
     }
@@ -511,7 +518,7 @@ mod tests {
     async fn internal_layout_on_a_virtual_disk() {
         let dir = TempDir::new();
         let disk = VirtualDisk { file: dir.0.join("internal.vhdx") };
-        let number = disk.attach(&dir.0, 80_000).await;
+        let number = disk.attach(&dir.0, 120_000).await;
         // The inventory never offers virtual disks: present this one as SATA.
         let inventory = || async {
             let mut value: serde_json::Value = serde_json::from_str(powershell(INVENTORY_SCRIPT).await.trim()).unwrap();
@@ -530,10 +537,12 @@ mod tests {
         make_efi(&dir.0);
         make_recovery(&dir.0.join("recovery"));
         let (efi, recovery) = load_payload(&dir.0, Some(&dir.0.join("recovery"))).await.unwrap();
+        make_installer(&dir.0.join("installer"), &vec![3u8; 100 << 20]);
+        let installer = inspect_installer(&dir.0.join("installer")).unwrap();
         let report = |phase: FlashPhase, _: f64, message: &str| println!("{}: {message}", phase.as_str());
-        for _ in 0..2 {
+        for full in [None, Some(&installer), None, Some(&installer)] {
             let cancel = CancellationToken::new();
-            write_disk(number, &info, InstallTarget::InternalDisk, &efi, recovery.as_ref(), None, &report, &cancel).await.unwrap();
+            write_disk(number, &info, InstallTarget::InternalDisk, &efi, recovery.as_ref(), full, &report, &cancel).await.unwrap();
             let listed = powershell(&format!(
                 "@(Get-Partition -DiskNumber {number} | Sort-Object Offset | ForEach-Object {{ [string]$_.Size + ' ' + $_.GptType }}) -join ';'; (Get-Disk -Number {number}).LargestFreeExtent"
             ))
@@ -542,7 +551,18 @@ mod tests {
             assert!(listed.contains("536870912 {c12a7328-f81f-11d2-ba4b-00a0c93ec93b}"), "{listed}");
             assert!(listed.contains("10737418240 {ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}"), "{listed}");
             let free: u64 = listed.lines().last().unwrap().trim().parse().unwrap();
-            assert!(free > 65_000_000_000, "{listed}");
+            assert_eq!(listed.contains("21474836480 {ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}"), full.is_some(), "{listed}");
+            assert!(free > if full.is_some() { 90_000_000_000 } else { 110_000_000_000 }, "{listed}");
+            if full.is_some() {
+                let volume = powershell(&format!(
+                    "Get-Partition -DiskNumber {number} | Where-Object Size -eq 21474836480 | Get-Volume | ForEach-Object {{ $_.FileSystemLabel + ' ' + $_.FileSystem }}"
+                ))
+                .await;
+                assert_eq!(volume.trim(), "HACKOS exFAT");
+                let partition = find_partition(number, 2).await.unwrap();
+                let root = find_volume_root(number, partition).await.unwrap();
+                assert!(root.join(INSTALLER_PACKAGE).is_file() && root.join(INSTALLER_SCRIPT_NAME).is_file());
+            }
             // The app offers its own layout again.
             let again = inventory().await;
             assert!(!disks::is_blocked(&again), "{again:?}");

@@ -197,12 +197,10 @@ fn minimum_bytes(
         let recovery = recovery.ok_or_else(|| {
             AppError::new("RECOVERY_NOT_READY", "An internal disk needs the macOS recovery image to start the installation")
         })?;
-        if installer.is_some() {
-            return Err(AppError::new("OFFLINE_NEEDS_USB", "The offline installer can only be written to a USB drive"));
-        }
         return flash_plan::internal_minimum_disk_bytes(
             payload::required_capacity(efi, None),
             recovery.total_bytes() + (64 << 20),
+            installer.map(payload::installer_capacity),
         );
     }
     let boot = payload::required_capacity(efi, recovery);

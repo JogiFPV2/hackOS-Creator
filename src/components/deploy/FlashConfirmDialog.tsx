@@ -119,7 +119,7 @@ export function FlashConfirmDialog({
             <ul className="mt-1 list-disc space-y-0.5 pl-4">
               <li>{t(internal ? 'flash.writeEfiInternal' : 'flash.writeEfi')}</li>
               {recovery && <li>{t(internal ? 'flash.writeRecoveryInternal' : 'flash.writeRecovery', { version: macosLabel(recovery) })}</li>}
-              {recovery && confirmation.offline && <li>{t('flash.writeInstaller', { version: macosLabel(recovery) })}</li>}
+              {recovery && confirmation.offline && <li>{t(internal ? 'flash.writeInstallerInternal' : 'flash.writeInstaller', { version: macosLabel(recovery) })}</li>}
               {internal && <li>{t('flash.writeFree')}</li>}
             </ul>
           </div>

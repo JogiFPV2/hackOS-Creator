@@ -44,7 +44,7 @@ export default function Deploy() {
   const installer = useInstaller();
   const installerInfo = installer.infoFor === target ? installer.info : null;
   // The full installer starts from the recovery image.
-  const offline = !internal && d.offline && recovery !== null && installerInfo?.supported === true;
+  const offline = d.offline && recovery !== null && installerInfo?.supported === true;
   const offlineReady = !offline || installerInfo?.available === true;
   const sizePath = !isDemo && recoveryReady && offlineReady ? result?.efiPath : null;
   const [capacity, setCapacity] = useState<{ path: string; recovery: typeof recovery; offline: boolean; place: typeof place; bytes: number } | null>(null);
@@ -166,7 +166,7 @@ export default function Deploy() {
 
         {canUseInternal && <PlacePanel disabled={isDemo || busy} />}
         <RecoveryPanel target={target} disabled={isDemo || busy} />
-        {recovery && !internal && <OfflinePanel target={target} disabled={isDemo || busy} />}
+        {recovery && <OfflinePanel target={target} disabled={isDemo || busy} />}
         {!isDemo && <DiskList minBytes={minBytes} disabled={busy} />}
         {d.prepareError && <ErrorPanel error={d.prepareError} title={t('deploy.prepareFailed')} compact />}
 

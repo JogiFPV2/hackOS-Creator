@@ -8,7 +8,9 @@ use super::{size_display, Verdict};
 use crate::contracts::{DiskInfo, InstallTarget, PartitionInfo};
 use crate::error::AppError;
 use crate::safety::device_path::windows_device_path;
-use crate::safety::flash_plan::{INTERNAL_EFI_MB, INTERNAL_RECOVERY_MB, RECOVERY_LABEL, VOLUME_LABEL};
+use crate::safety::flash_plan::{
+    INSTALLER_LABEL, INTERNAL_EFI_MB, INTERNAL_INSTALLER_MB, INTERNAL_RECOVERY_MB, RECOVERY_LABEL, VOLUME_LABEL,
+};
 
 /// One PowerShell run that returns every disk with nested partitions and
 /// volumes plus the host facts needed to recognise the system disk.
@@ -226,19 +228,21 @@ const MSR_GPT_TYPE: &str = "{e3c9e316-0b5c-4db8-817d-f92df00215ae}";
 /// File systems Windows can read, so the drive letter shows what is on them.
 const READABLE: [&str; 5] = ["ntfs", "refs", "exfat", "fat32", "fat"];
 
-/// The two partitions this app writes to an internal disk, and nothing else:
+/// The two or three partitions this app writes to an internal disk, and nothing else:
 /// writing again, also after a failed attempt, loses nothing.
 fn is_own_layout(parts: &[&RawPartition]) -> bool {
     let own = |part: &RawPartition, size_mb: u64, label: &str| {
         let found = part.label.as_deref().unwrap_or("").trim();
         part.size == Some(size_mb * 1024 * 1024) && (found.is_empty() || found.eq_ignore_ascii_case(label))
     };
-    let (efi, recovery) = ((INTERNAL_EFI_MB, VOLUME_LABEL), (INTERNAL_RECOVERY_MB, RECOVERY_LABEL));
-    match parts {
-        [one] => own(one, efi.0, efi.1),
-        [one, two] => own(one, efi.0, efi.1) && own(two, recovery.0, recovery.1),
-        _ => false,
-    }
+    let layout = [
+        (INTERNAL_EFI_MB, VOLUME_LABEL),
+        (INTERNAL_RECOVERY_MB, RECOVERY_LABEL),
+        (INTERNAL_INSTALLER_MB, INSTALLER_LABEL),
+    ];
+    !parts.is_empty()
+        && parts.len() <= layout.len()
+        && parts.iter().zip(layout).all(|(part, (size_mb, label))| own(part, size_mb, label))
 }
 
 /// An internal disk is offered only when nothing on it can be another system
@@ -613,6 +617,12 @@ mod tests {
         // An attempt that stopped before formatting.
         let raw = recovery.replace("FAT32", "").replace("RECOVERY", "");
         assert!(internal("", &format!("{efi},{raw}")).blocked_reason.is_none());
+        // With the full installer.
+        let installer = r#"{"Number":3,"DriveLetter":"F","Size":21474836480,"GptType":"{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}","SystemFiles":false,"FileSystem":"exFAT","Label":"HACKOS"}"#;
+        assert!(internal("", &format!("{efi},{recovery},{installer}")).blocked_reason.is_none());
+        assert!(internal("", &format!("{efi},{recovery},{installer},{}", installer.replace("HACKOS", "DATA").replace("exFAT", "")))
+            .blocked_reason
+            .is_some());
         // macOS was installed in the meantime.
         let apfs = r#"{"Number":3,"DriveLetter":"","Size":200000000000,"GptType":"{7c3457ef-0000-11aa-aa11-00306543ecac}","FileSystem":"","Label":""}"#;
         assert!(internal("", &format!("{efi},{recovery},{apfs}")).blocked_reason.is_some());

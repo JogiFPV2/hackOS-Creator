@@ -159,6 +159,8 @@ pub fn offline_minimum_disk_bytes(boot_bytes: u64, installer_bytes: u64) -> Resu
 /// that Disk Utility can create the APFS container there.
 pub const INTERNAL_EFI_MB: u64 = 512;
 pub const INTERNAL_RECOVERY_MB: u64 = 10_240;
+/// Partition with the full installer, for an installation without internet.
+pub const INTERNAL_INSTALLER_MB: u64 = 20_480;
 /// Label of the partition with the recovery image.
 pub const RECOVERY_LABEL: &str = "RECOVERY";
 /// Free space left for macOS: the system, its installer and first updates.
@@ -166,15 +168,27 @@ const INTERNAL_MACOS_MB: u64 = 45_000;
 /// GPT type of an EFI system partition, without braces.
 pub const ESP_GPT_TYPE: &str = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b";
 
-/// Minimum size of an internal macOS disk; both payloads must fit their partition.
-pub fn internal_minimum_disk_bytes(efi_bytes: u64, recovery_bytes: u64) -> Result<u64, AppError> {
+/// Minimum size of an internal macOS disk; every payload must fit its
+/// partition. With the full installer (`installer_bytes`), macOS also needs
+/// room for the copy that `install.sh` makes: the installer restarts the PC
+/// and must not depend on the ExFAT partition then.
+pub fn internal_minimum_disk_bytes(
+    efi_bytes: u64, recovery_bytes: u64, installer_bytes: Option<u64>,
+) -> Result<u64, AppError> {
     if !cfg!(windows) {
         return Err(AppError::new("UNSUPPORTED_PLATFORM", "Internal disks can be prepared on Windows only"));
     }
     if efi_bytes > INTERNAL_EFI_MB * MIB || recovery_bytes > INTERNAL_RECOVERY_MB * MIB {
         return Err(AppError::new("PAYLOAD_TOO_LARGE", "The EFI or the recovery image does not fit its partition"));
     }
-    Ok((INTERNAL_EFI_MB + INTERNAL_RECOVERY_MB + INTERNAL_MACOS_MB + PARTITION_HEADROOM_MB) * MIB)
+    let offline_mb = match installer_bytes {
+        Some(bytes) if bytes > INTERNAL_INSTALLER_MB * MIB => {
+            return Err(AppError::new("PAYLOAD_TOO_LARGE", "The full installer does not fit its partition"));
+        }
+        Some(bytes) => INTERNAL_INSTALLER_MB + bytes.div_ceil(MIB),
+        None => 0,
+    };
+    Ok((INTERNAL_EFI_MB + INTERNAL_RECOVERY_MB + INTERNAL_MACOS_MB + offline_mb + PARTITION_HEADROOM_MB) * MIB)
 }
 
 /// diskpart script that turns a finished partition into the EFI system
@@ -785,9 +799,15 @@ mod tests {
         assert!(!is_esp("GPTTYPE:ebd0a0a2-b9e5-4433-87c0-68b6b72699c7\n"));
         assert!(windows_gpt_type_ps(1, 2).contains(".Trim('{', '}')"));
         if cfg!(windows) {
-            let minimum = internal_minimum_disk_bytes(200 * MIB, 900 * MIB).unwrap();
+            let minimum = internal_minimum_disk_bytes(200 * MIB, 900 * MIB, None).unwrap();
             assert!((55_000_000_000..64_000_000_000).contains(&minimum));
-            assert_eq!(internal_minimum_disk_bytes(513 * MIB, 1).unwrap_err().code, "PAYLOAD_TOO_LARGE");
+            assert_eq!(internal_minimum_disk_bytes(513 * MIB, 1, None).unwrap_err().code, "PAYLOAD_TOO_LARGE");
+            // The full installer: its partition, and room for a copy of it. A 120 GB disk is enough.
+            let offline = internal_minimum_disk_bytes(200 * MIB, 900 * MIB, Some(18_000_000_000)).unwrap();
+            assert!((offline - minimum).abs_diff(INTERNAL_INSTALLER_MB * MIB + 18_000_000_000) < MIB);
+            assert!(offline < 120_000_000_000);
+            let too_large = internal_minimum_disk_bytes(1, 1, Some(INTERNAL_INSTALLER_MB * MIB + 1));
+            assert_eq!(too_large.unwrap_err().code, "PAYLOAD_TOO_LARGE");
         }
     }
 

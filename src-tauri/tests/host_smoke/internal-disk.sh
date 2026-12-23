@@ -1,8 +1,8 @@
 #!/bin/bash
 # Runs on macOS: checks the Terminal command the guide gives for a separate
 # internal disk. A disk image gets the partitions the Windows app writes (a
-# reserved one from Windows, EFI and RECOVERY, the rest unallocated); macOS must add an APFS volume behind
-# them and leave both untouched.
+# reserved one from Windows, EFI, RECOVERY and HACKOS, the rest unallocated);
+# macOS must add an APFS volume behind them and leave them untouched.
 set -euo pipefail
 
 work=$(mktemp -d)
@@ -18,11 +18,12 @@ trap cleanup EXIT
 python3 - "$work/disk.img" <<'PY'
 import struct, sys, uuid, zlib
 
-SECTOR, SECTORS = 512, 70 * 2**30 // 512
+SECTOR, SECTORS = 512, 90 * 2**30 // 512
 PARTITIONS = [
     ("E3C9E316-0B5C-4DB8-817D-F92DF00215AE", 34, 32734),
     ("C12A7328-F81F-11D2-BA4B-00A0C93EC93B", 32768, 512 * 2048),
     ("EBD0A0A2-B9E5-4433-87C0-68B6B72699C7", 32768 + 512 * 2048, 10240 * 2048),
+    ("EBD0A0A2-B9E5-4433-87C0-68B6B72699C7", 32768 + 10752 * 2048, 20480 * 2048),
 ]
 entries = b"".join(
     uuid.UUID(kind).bytes_le + uuid.uuid4().bytes_le + struct.pack("<QQQ", start, start + size - 1, 0) + bytes(72)
@@ -55,13 +56,15 @@ attach() {
 attach
 sudo newfs_msdos -F 32 -v OPENCORE "/dev/r${name}s2"
 sudo newfs_msdos -F 32 -v RECOVERY "/dev/r${name}s3"
+sudo newfs_exfat -v HACKOS "/dev/r${name}s4"
 # Attach again: macOS reads the volume names when a disk appears.
 hdiutil detach "$disk" -force
 attach
 diskutil list "$disk" | tee "$work/before"
 grep RECOVERY "$work/before" | grep -q "${name}s3"
+grep HACKOS "$work/before" | grep -q "${name}s4"
 
-sudo diskutil addPartition "${name}s3" APFS macOS 0
+sudo diskutil addPartition "${name}s4" APFS macOS 0
 diskutil list "$disk"
 
 value() {
@@ -73,6 +76,14 @@ set -x
 [ "$(value "${name}s3" TotalSize)" = 10737418240 ]
 [ "$(value "${name}s3" VolumeName)" = RECOVERY ]
 [ "$(value /Volumes/macOS FilesystemType)" = apfs ]
-[ "$(value "${name}s4" TotalSize)" -gt 60000000000 ]
+[ "$(value "${name}s4" TotalSize)" = 21474836480 ]
+[ "$(value "${name}s4" VolumeName)" = HACKOS ]
+[ "$(value "${name}s5" TotalSize)" -gt 60000000000 ]
+# The mount from the guide, for a Recovery that does not mount ExFAT itself.
+diskutil unmount "${name}s4" || true
+sudo mkdir -p /Volumes/HACKOS
+sudo mount_exfat "/dev/${name}s4" /Volumes/HACKOS
+mount | grep -q "on /Volumes/HACKOS (exfat"
+sudo umount /Volumes/HACKOS
 set +x
-echo "macOS created an APFS volume behind the EFI and RECOVERY partitions."
+echo "macOS created an APFS volume behind the EFI, RECOVERY and HACKOS partitions."

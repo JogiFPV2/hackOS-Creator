@@ -173,8 +173,8 @@ export const useDeploy = create<DeployState>((set, get) => ({
       disksLoading: false,
       disksError: null,
       selected: null,
-      // An internal disk starts from its Recovery partition; the full installer needs a USB drive.
-      ...(place === 'internal_disk' ? { includeRecovery: true, offline: false } : {}),
+      // An internal disk starts from its Recovery partition; it is not optional there.
+      ...(place === 'internal_disk' ? { includeRecovery: true } : {}),
       ...invalidateConfirmation(),
     });
   },
