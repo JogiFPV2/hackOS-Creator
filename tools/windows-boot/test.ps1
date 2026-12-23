@@ -67,7 +67,25 @@ try {
   Assert ($message -match 'innym dysku') 'a partition of another disk is refused'
   Assert ((Get-Layout $other) -eq $otherBefore) 'the other disk is untouched by the refusal'
 
-  New-WindowsBoot $main 'Q' $env:SystemRoot
+  # The whole program, as if Windows were installed on the first test disk.
+  Write-Host "Firmware type: $((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control').PEFirmwareType), $env:firmware_type"
+  function Test-Uefi { $true }
+  function Read-Host { $script:answer }
+  $systemDrive = $env:SystemDrive
+  $env:SystemDrive = 'W:'
+  try {
+    $script:answer = 'NIE'
+    $text = Invoke-Main 6>&1 | Out-String
+    Write-Host $text
+    Assert ($text -match 'Przerwano' -and (Get-Layout $main) -eq $before) 'another answer than TAK changes nothing'
+    $script:answer = 'TAK'
+    $text = Invoke-Main 6>&1 | Out-String
+    Write-Host $text
+    Assert ($text -match 'Gotowe\.') 'the program finishes'
+    $after = Get-Layout $main
+    $text = Invoke-Main 6>&1 | Out-String
+    Assert ($text -match 'F12' -and (Get-Layout $main) -eq $after) 'a second run only says which disk to start'
+  } finally { $env:SystemDrive = $systemDrive }
   $new = @(Get-Esps $main)
   Assert ($new.Count -eq 1 -and $new[0].Size -eq 500MB) 'one EFI partition of 500 MB exists'
   Assert (@(Get-EfiFolders $new[0]) -contains 'Microsoft') 'it holds the Windows boot files'

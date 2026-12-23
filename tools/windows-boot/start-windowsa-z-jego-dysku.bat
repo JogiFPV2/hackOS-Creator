@@ -172,12 +172,14 @@ function New-WindowsBoot([int]$DiskNumber, [string]$ShrinkLetter, [string]$Windo
   Remove-PartitionAccessPath -DiskNumber $DiskNumber -PartitionNumber $created.PartitionNumber -AccessPath $path
 }
 
+function Test-Uefi { (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control').PEFirmwareType -eq 2 }
+
 function Invoke-Main {
   Write-Host 'Start Windowsa z jego własnego dysku' -ForegroundColor Green
-  if ((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control').PEFirmwareType -ne 2) { throw 'Ten komputer nie uruchomił Windowsa w trybie UEFI.' }
   $letter = ([string]$env:SystemDrive)[0]
   $disk = Get-Disk -Number (Get-Partition -DriveLetter $letter).DiskNumber
   Show-Disks $disk.Number
+  if (-not (Test-Uefi)) { throw 'Ten komputer nie uruchomił Windowsa w trybie UEFI.' }
 
   $esps = @(Get-Esps $disk.Number)
   if ($disk.IsSystem) {
