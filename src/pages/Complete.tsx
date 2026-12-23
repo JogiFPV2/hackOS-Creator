@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { CheckCircle2, ExternalLink, LifeBuoy, RotateCcw } from 'lucide-react';
 import { buildGuideContext, guideFor, POST_INSTALL } from '../content/postInstall';
 import { NotesList } from '../components/feedback/NotesList';
@@ -13,6 +14,19 @@ import { useBuild } from '../stores/build';
 import { useDeploy } from '../stores/deploy';
 import { startOver } from '../stores/flow';
 import { useHardware } from '../stores/hardware';
+
+/** Commands between backticks go on their own line in a fixed-width font. */
+function withCommands(text: string): ReactNode {
+  return text.split('`').map((part, i) =>
+    i % 2 === 1 ? (
+      <code key={i} className="my-1 block select-text rounded bg-panel-3 px-2 py-1 font-mono text-sm text-fg">
+        {part}
+      </code>
+    ) : (
+      part
+    ),
+  );
+}
 
 export default function Complete() {
   const { t, lang } = useI18n();
@@ -57,7 +71,7 @@ export default function Complete() {
                   <p className="mt-0.5 text-sm text-fg-2">{step.body}</p>
                   <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-sm text-fg-3">
                     {step.steps.map((s) => (
-                      <li key={s}>{s}</li>
+                      <li key={s}>{withCommands(s)}</li>
                     ))}
                   </ul>
                   {step.link && (

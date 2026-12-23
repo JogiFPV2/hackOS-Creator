@@ -34,6 +34,14 @@ pub async fn scan(acpi_dir: &Path, cancel: &CancellationToken) -> Result<Detecte
     }
 }
 
+/// USB controllers and root hub ports of this PC, with what is plugged in now.
+pub fn usb_live_ports() -> Result<Vec<crate::domain::usb_map::UsbLiveController>, AppError> {
+    #[cfg(target_os = "windows")]
+    return windows::usb_ports::live_ports();
+    #[allow(unreachable_code)]
+    Err(AppError::new("UNSUPPORTED_PLATFORM", "USB ports can be mapped on Windows only"))
+}
+
 /// External/removable disks that can be offered as flash targets. System and
 /// boot disks are included but flagged `is_system_disk` with a reason.
 pub async fn list_disks() -> Result<Vec<DiskInfo>, AppError> {

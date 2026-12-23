@@ -5,6 +5,7 @@ export interface GuideStep {
   id: 'boot' | 'boot-offline' | 'copy-efi' | 'usb-map' | 'tahoe-audio' | 'root-patch' | 'nvidia-metal' | 'intel-xe' | 'rembrandt' | 'intel-wifi' | 'simple-mtk' | 'iservices' | 'backup';
   title: string;
   body: string;
+  /** Text between backticks is a command to type. */
   steps: string[];
   link?: string;
 }
@@ -64,8 +65,8 @@ const EN: GuideStep[] = [
       "Open the firmware boot menu (often F8, F11 or F12) and pick the USB drive (UEFI entry).",
       "In the OpenCore picker choose the recovery entry (\"macOS Base System\" or similar).",
       "In Disk Utility choose View → Show All Devices and erase only the disk you want macOS on (APFS, GUID partition map). Everything on that disk is deleted, so use a separate disk if you keep Windows or Linux. Then quit Disk Utility.",
-      "Open Utilities → Terminal and type: bash /Volumes/HACKOS/install.sh",
-      "If the file is not found, the USB partition is not mounted (usual since macOS 14). Type these two lines, then repeat the command above: mkdir /Volumes/HACKOS   and   for d in /dev/disk*s[23]; do mount_exfat $d /Volumes/HACKOS && break; done",
+      "Open Utilities → Terminal and type: `bash /Volumes/HACKOS/install.sh`",
+      "If the file is not found, the USB partition is not mounted (usual since macOS 14). Type these two lines, then repeat the command above: `mkdir /Volumes/HACKOS` and `for d in /dev/disk*s[23]; do mount_exfat $d /Volumes/HACKOS && break; done`",
       "Type the number of the volume for macOS. The script unpacks the installer and opens it; keep the Terminal window open.",
       "Keep choosing the macOS installer / the disk name in the picker until the first macOS setup screen appears. Leave the USB drive plugged in until then.",
     ],
@@ -89,7 +90,7 @@ const EN: GuideStep[] = [
     title: 'Map your USB ports',
     body: 'macOS supports at most 15 ports per USB controller. A port map makes every port, including the internal Bluetooth one, work reliably.',
     steps: [
-      'On Windows (easiest, can be done before installing): run USBToolBox, discover the ports by plugging a USB 2 and a USB 3 device into each one, then build the map.',
+      'On Windows, before installing (easiest): use “Map ports” on the EFI build page and build the EFI again; the map is then already in it. The steps below are for a map made with the USBToolBox tool.',
       'Copy UTBMap.kext into EFI/OC/Kexts next to USBToolBox.kext, remove UTBDefault.kext if it is there, and update config.plist (ProperTree OC Snapshot).',
       'Remove USBInjectAll.kext if present and turn the XhciPortLimit quirk off.',
       'macOS 26 Tahoe: UTBMap.kext works as it is with USBToolBox.kext 1.2.0 or newer. A native USBMap.kext (without USBToolBox) needs both the old (port / UsbConnector) and the new (usb-port-number / usb-port-type) keys.',
@@ -218,8 +219,8 @@ const PL: GuideStep[] = [
       "Otwórz menu startowe firmware’u (często F8, F11 lub F12) i wybierz pendrive (wpis UEFI).",
       "W menu OpenCore wybierz wpis Recovery („macOS Base System” lub podobny).",
       "W Narzędziu dyskowym wybierz Widok → Pokaż wszystkie urządzenia i wymaż tylko dysk przeznaczony na macOS (APFS, mapa partycji GUID). Wszystko na tym dysku zostanie usunięte, więc użyj osobnego dysku, jeśli chcesz zachować Windows lub Linuksa. Potem zamknij Narzędzie dyskowe.",
-      "Otwórz Narzędzia → Terminal i wpisz: bash /Volumes/HACKOS/install.sh",
-      "Jeśli pliku nie znaleziono, partycja pendrive’a nie jest zamontowana (normalne od macOS 14). Wpisz te dwie linie i powtórz polecenie powyżej: mkdir /Volumes/HACKOS   oraz   for d in /dev/disk*s[23]; do mount_exfat $d /Volumes/HACKOS && break; done",
+      "Otwórz Narzędzia → Terminal i wpisz: `bash /Volumes/HACKOS/install.sh`",
+      "Jeśli pliku nie znaleziono, partycja pendrive’a nie jest zamontowana (normalne od macOS 14). Wpisz te dwie linie i powtórz polecenie powyżej: `mkdir /Volumes/HACKOS` oraz `for d in /dev/disk*s[23]; do mount_exfat $d /Volumes/HACKOS && break; done`",
       "Wpisz numer woluminu dla macOS. Skrypt rozpakuje instalator i go otworzy; nie zamykaj okna Terminala.",
       "Wybieraj w menu instalator macOS lub nazwę dysku, aż pojawi się pierwszy ekran konfiguracji macOS. Do tego czasu nie wyjmuj pendrive’a.",
     ],
@@ -243,7 +244,7 @@ const PL: GuideStep[] = [
     title: 'Zmapuj porty USB',
     body: 'macOS obsługuje najwyżej 15 portów na kontroler USB. Dzięki mapie portów każdy z nich, także wewnętrzny port Bluetooth, działa stabilnie.',
     steps: [
-      'W Windows (najłatwiej, można to zrobić przed instalacją): uruchom USBToolBox, podłącz do każdego portu urządzenie USB 2 i USB 3, aby go wykryć, a potem zbuduj mapę.',
+      'W Windows, przed instalacją (najłatwiej): użyj „Mapuj porty” na stronie budowania EFI i zbuduj EFI ponownie, wtedy mapa od razu w nim będzie. Kolejne kroki dotyczą mapy zrobionej narzędziem USBToolBox.',
       'Skopiuj UTBMap.kext do EFI/OC/Kexts obok USBToolBox.kext, usuń UTBDefault.kext, jeśli tam jest, i zaktualizuj config.plist (OC Snapshot w ProperTree).',
       'Usuń USBInjectAll.kext, jeśli jest, i wyłącz XhciPortLimit.',
       'macOS 26 Tahoe: UTBMap.kext działa bez zmian z USBToolBox.kext 1.2.0 lub nowszym. Natywny USBMap.kext (bez USBToolBox) wymaga starych (port / UsbConnector) i nowych (usb-port-number / usb-port-type) kluczy.',
@@ -372,8 +373,8 @@ const TR: GuideStep[] = [
       "Firmware açılış menüsünü açın (genellikle F8, F11 veya F12) ve USB belleği (UEFI girişi) seçin.",
       "OpenCore menüsünde kurtarma girişini seçin (\"macOS Base System\" veya benzeri).",
       "Disk İzlencesi'nde Görüntü → Tüm Aygıtları Göster'i seçin ve yalnızca macOS'u kuracağınız diski silin (APFS, GUID bölüm şeması). O diskteki her şey silinir; Windows veya Linux'u koruyacaksanız ayrı bir disk kullanın. Ardından Disk İzlencesi'ni kapatın.",
-      "İzlenceler → Terminal'i açın ve şunu yazın: bash /Volumes/HACKOS/install.sh",
-      "Dosya bulunamazsa USB bölümü bağlı değildir (macOS 14'ten beri olağan). Şu iki satırı yazın, sonra yukarıdaki komutu yineleyin: mkdir /Volumes/HACKOS   ve   for d in /dev/disk*s[23]; do mount_exfat $d /Volumes/HACKOS && break; done",
+      "İzlenceler → Terminal'i açın ve şunu yazın: `bash /Volumes/HACKOS/install.sh`",
+      "Dosya bulunamazsa USB bölümü bağlı değildir (macOS 14'ten beri olağan). Şu iki satırı yazın, sonra yukarıdaki komutu yineleyin: `mkdir /Volumes/HACKOS` ve `for d in /dev/disk*s[23]; do mount_exfat $d /Volumes/HACKOS && break; done`",
       "macOS için birimin numarasını yazın. Betik yükleyiciyi açar; Terminal penceresini kapatmayın.",
       "İlk macOS kurulum ekranı açılana kadar menüde macOS yükleyicisini / disk adını seçmeye devam edin. O zamana kadar USB belleği çıkarmayın.",
     ],
@@ -397,7 +398,7 @@ const TR: GuideStep[] = [
     title: 'USB portlarınızı eşleyin',
     body: "macOS, USB denetleyicisi başına en fazla 15 portu destekler. Port haritası, dahili Bluetooth portu dahil her portun düzgün çalışmasını sağlar.",
     steps: [
-      "Windows'ta (en kolayı, kurulumdan önce de yapılabilir): USBToolBox'ı çalıştırın, her porta bir USB 2 ve bir USB 3 cihaz takarak portları tanıtın ve haritayı oluşturun.",
+      "Windows'ta, kurulumdan önce (en kolayı): EFI oluşturma sayfasında “Portları eşle”yi kullanın ve EFI'yi yeniden oluşturun; harita artık içinde olur. Aşağıdaki adımlar USBToolBox aracıyla yapılan harita içindir.",
       "UTBMap.kext'i EFI/OC/Kexts içine USBToolBox.kext'in yanına kopyalayın, varsa UTBDefault.kext'i kaldırın ve config.plist'i güncelleyin (ProperTree OC Snapshot).",
       'Varsa USBInjectAll.kext\'i kaldırın ve XhciPortLimit ayarını kapatın.',
       "macOS 26 Tahoe: UTBMap.kext, USBToolBox.kext 1.2.0 veya daha yenisiyle olduğu gibi çalışır. Yerel bir USBMap.kext (USBToolBox olmadan) hem eski (port / UsbConnector) hem yeni (usb-port-number / usb-port-type) anahtarları içermelidir.",

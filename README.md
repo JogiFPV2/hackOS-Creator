@@ -12,6 +12,8 @@ Aplikacja, która z komputera PC robi instalator macOS: skanuje sprzęt, sprawdz
 2. **Sprzęt i zgodność.** Możesz poprawić wykryte dane. Aplikacja pokazuje, które wydania macOS da się uruchomić i dlaczego.
 3. **BIOS.** Lista ustawień, które trzeba zmienić samodzielnie.
 4. **Budowa EFI.** Najpierw widać plan, potem aplikacja pobiera OpenCore i kexty, tworzy `config.plist` i sprawdza go programem `ocvalidate`.
+
+   **Mapa portów USB** (Windows): przycisk „Mapuj porty” pokazuje na żywo, które porty reagują, gdy wkładasz pendrive do kolejnych gniazd. Gotowa mapa trafia do EFI. macOS używa najwyżej 15 portów na kontroler.
 5. **Instalator USB.** Aplikacja pobiera macOS Recovery z serwerów Apple, sprawdza obraz i zapisuje go razem z EFI na wybranym pendrivie. Reszta systemu pobiera się podczas instalacji, więc komputer potrzebuje internetu.
 
    **Instalacja bez internetu** (macOS 11 i nowsze, zapis tylko w Windowsie): po włączeniu tej opcji aplikacja pobiera też pełny instalator macOS i zapisuje go na drugiej partycji pendrive'a. W Recovery uruchamia się go jednym poleceniem w Terminalu; aplikacja pokazuje dokładną instrukcję po zapisie. Potrzebny jest pendrive 32 GB lub większy i około 18 GB wolnego miejsca na dysku. Cała instalacja tą drogą nie była jeszcze sprawdzona na prawdziwym sprzęcie.

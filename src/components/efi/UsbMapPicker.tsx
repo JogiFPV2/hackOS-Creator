@@ -4,10 +4,12 @@ import { api } from '../../bridge/api';
 import { toAppError, type AppError } from '../../bridge/errors';
 import type { UsbMapInfo } from '../../bridge/types';
 import { useT } from '../../i18n';
+import { useApp } from '../../stores/app';
 import { useBuild } from '../../stores/build';
 import { useHardware } from '../../stores/hardware';
 import { ErrorPanel } from '../feedback/ErrorPanel';
 import { Button } from '../ui/Button';
+import { UsbMapper } from './UsbMapper';
 
 interface Props {
   map: UsbMapInfo | null;
@@ -20,6 +22,9 @@ export function UsbMapPicker({ map, disabled, canImport, onChange }: Props) {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
+  const [mapping, setMapping] = useState(false);
+  // The ports can only be read live on the Windows PC that gets macOS.
+  const canMap = useApp((s) => s.info?.hostOs === 'windows') && !useHardware((s) => s.isDemo);
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
@@ -49,9 +54,16 @@ export function UsbMapPicker({ map, disabled, canImport, onChange }: Props) {
       <legend className="text-sm font-medium">{t('build.usbMap')}</legend>
       <p className="text-sm text-fg-3">{map ? t('build.mapPorts', { ports: map.ports, controllers: map.controllers }) : t('build.usbMapHint')}</p>
       <div className="flex gap-2">
+        {canImport && canMap && (
+          <Button variant="secondary" disabled={disabled || busy} onClick={() => setMapping(true)}>{t('usbMapper.open')}</Button>
+        )}
         {canImport && <Button variant="secondary" disabled={disabled} loading={busy} onClick={() => void choose()}>{t('build.importMap')}</Button>}
         {map && <Button variant="ghost" disabled={disabled || busy} onClick={() => { setError(null); onChange(null); }}>{t('common.remove')}</Button>}
       </div>
+      {canImport && canMap && (
+        <UsbMapper open={mapping} onClose={() => setMapping(false)}
+          onCreate={(result) => { setError(null); onChange(result); }} />
+      )}
       {error && <ErrorPanel error={error} title={t('build.mapFailed')} compact />}
     </fieldset>
   );

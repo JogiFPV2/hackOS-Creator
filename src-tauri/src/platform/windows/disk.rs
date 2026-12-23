@@ -344,19 +344,22 @@ mod tests {
         file: PathBuf,
     }
 
-    fn diskpart(dir: &Path, script: &str) -> String {
+    fn diskpart(dir: &Path, script: &str) -> (bool, String) {
         let file = dir.join("script.txt");
         std::fs::write(&file, script).unwrap();
         let output = std::process::Command::new("diskpart.exe").arg("/s").arg(&file).output().unwrap();
         let text = String::from_utf8_lossy(&output.stdout).into_owned();
-        assert!(output.status.success(), "{text}");
-        text
+        (output.status.success(), text)
     }
 
     impl Drop for VirtualDisk {
         fn drop(&mut self) {
             let script = format!("select vdisk file=\"{}\"\r\ndetach vdisk\r\n", self.file.display());
-            diskpart(self.file.parent().unwrap(), &script);
+            // Clean-up only: Windows may have detached the disk already.
+            let (ok, text) = diskpart(self.file.parent().unwrap(), &script);
+            if !ok {
+                println!("{text}");
+            }
         }
     }
 
@@ -372,7 +375,9 @@ mod tests {
         let dir = TempDir::new();
         let disk = VirtualDisk { file: dir.0.join("stick.vhdx") };
         let path = disk.file.display();
-        diskpart(&dir.0, &format!("create vdisk file=\"{path}\" maximum=40000 type=expandable\r\nattach vdisk\r\n"));
+        let (attached, text) =
+            diskpart(&dir.0, &format!("create vdisk file=\"{path}\" maximum=40000 type=expandable\r\nattach vdisk\r\n"));
+        assert!(attached, "{text}");
         let query = format!("(Get-DiskImage -ImagePath {} | Get-Disk) | Select-Object Number, Size, FriendlyName | ConvertTo-Json -Compress",
             process::ps_quote(&path.to_string()));
         let found: serde_json::Value = serde_json::from_str(powershell(&query).await.trim()).unwrap();

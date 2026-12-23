@@ -26,6 +26,67 @@ pub struct UsbMapInfo {
     pub ports: u32,
 }
 
+/// One USB controller of this PC as the port mapper sees it right now.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "UsbMapper.ts")]
+pub struct UsbLiveController {
+    /// Windows device instance id; stable while the PC is running.
+    pub id: String,
+    pub name: String,
+    pub vendor_id: String,
+    pub device_id: String,
+    pub bus: u32,
+    pub device: u32,
+    pub function: u32,
+    pub xhci: bool,
+    pub ports: Vec<UsbLivePort>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "UsbMapper.ts")]
+pub struct UsbLivePort {
+    pub index: u32,
+    /// "usb2" | "usb3"
+    pub speed_class: String,
+    /// Connector type reported by the firmware, as an AppleUSB value.
+    pub connector: Option<u32>,
+    pub user_connectable: Option<bool>,
+    /// Port of the same connector that serves the other speed class.
+    pub companion: Option<u32>,
+    pub connected: bool,
+    /// "vvvv:pppp" of the connected device, when Windows could read it.
+    pub device_id: Option<String>,
+    pub is_hub: bool,
+}
+
+/// The ports a user kept for one controller.
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "UsbMapper.ts")]
+pub struct UsbMapSelection {
+    pub vendor_id: String,
+    pub device_id: String,
+    pub bus: u32,
+    pub device: u32,
+    pub function: u32,
+    pub xhci: bool,
+    pub ports: Vec<UsbMapPort>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "UsbMapper.ts")]
+pub struct UsbMapPort {
+    pub index: u32,
+    pub speed_class: String,
+    pub connector: u32,
+}
+
+/// `UsbConnector` values macOS knows.
+const CONNECTORS: [u32; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 255];
+
 fn invalid(message: impl Into<String>) -> AppError {
     AppError::new("USB_MAP_INVALID", message).recoverable()
 }
@@ -195,6 +256,101 @@ pub fn inspect(bytes: &[u8]) -> Result<UsbMapInfo, AppError> {
         controllers: personalities.len() as u32,
         ports,
     })
+}
+
+fn data(value: u32) -> Value {
+    Value::Data(value.to_le_bytes().to_vec())
+}
+
+fn hex_id(id: &str) -> Result<String, AppError> {
+    let id = id.trim().trim_start_matches("0x").to_ascii_lowercase();
+    if id.len() != 4 || !id.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Err(invalid("A USB controller has no readable PCI ID."));
+    }
+    Ok(id)
+}
+
+/// Build a UTBMap from the ports the user kept. Controllers without a kept
+/// port are left out, so macOS uses its own port list for them.
+///
+/// A controller is matched by its PCI ID, or by its PCI address when the PC
+/// has several controllers with the same ID. `all` lists every controller.
+pub fn generate(all: &[UsbMapSelection]) -> Result<UsbMapInfo, AppError> {
+    let ids = all
+        .iter()
+        .map(|c| Ok(format!("0x{}{}", hex_id(&c.device_id)?, hex_id(&c.vendor_id)?)))
+        .collect::<Result<Vec<_>, AppError>>()?;
+    let mut personalities = Dictionary::new();
+    for (controller, id) in all.iter().zip(&ids) {
+        let Some(highest) = controller.ports.iter().map(|p| p.index).max() else {
+            continue;
+        };
+        let address = format!("{}:{}:{}", controller.bus, controller.device, controller.function);
+        let mut entry = Dictionary::new();
+        for (key, value) in [
+            ("CFBundleIdentifier", DRIVER),
+            ("IOClass", "USBToolBox"),
+            ("IOMatchCategory", "USBToolBox"),
+            ("IOProviderClass", "IOPCIDevice"),
+        ] {
+            entry.insert(key.into(), Value::String(value.into()));
+        }
+        if ids.iter().filter(|other| *other == id).count() == 1 {
+            entry.insert("IOPCIPrimaryMatch".into(), Value::String(id.clone()));
+        } else {
+            let mut property = Dictionary::new();
+            property.insert("pcidebug".into(), Value::String(address.clone()));
+            entry.insert("IOPropertyMatch".into(), Value::Dictionary(property));
+        }
+
+        let mut kept = controller.ports.clone();
+        kept.sort_by_key(|p| p.index);
+        let (mut hs, mut ss) = (0, 0);
+        let mut ports = Dictionary::new();
+        for port in kept {
+            if !CONNECTORS.contains(&port.connector) {
+                return Err(invalid(format!("Port {} has an unknown connector type.", port.index)));
+            }
+            let usb3 = port.speed_class == "usb3";
+            let count = if usb3 { &mut ss } else { &mut hs };
+            *count += 1;
+            let label = match (controller.xhci, usb3) {
+                (true, true) => format!("SS{count:02}"),
+                (true, false) => format!("HS{count:02}"),
+                (false, _) => format!("PRT{count}"),
+            };
+            let mut item = Dictionary::new();
+            item.insert("port".into(), data(port.index));
+            item.insert("UsbConnector".into(), Value::Integer(port.connector.into()));
+            ports.insert(label, Value::Dictionary(item));
+        }
+        let mut settings = Dictionary::new();
+        settings.insert("port-count".into(), data(highest));
+        settings.insert("ports".into(), Value::Dictionary(ports));
+        entry.insert("IOProviderMergeProperties".into(), Value::Dictionary(settings));
+        if personalities.insert(address.clone(), Value::Dictionary(entry)).is_some() {
+            return Err(invalid(format!("Two USB controllers share the address {address}.")));
+        }
+    }
+    let mut info = Dictionary::new();
+    for (key, value) in [
+        ("CFBundleIdentifier", BUNDLE_ID),
+        ("CFBundleInfoDictionaryVersion", "6.0"),
+        ("CFBundleName", ID),
+        ("CFBundlePackageType", "KEXT"),
+        ("CFBundleShortVersionString", "1.0"),
+        ("CFBundleVersion", "1.0"),
+        ("OSBundleRequired", "Root"),
+    ] {
+        info.insert(key.into(), Value::String(value.into()));
+    }
+    info.insert("IOKitPersonalities".into(), Value::Dictionary(personalities));
+    let mut xml = Vec::new();
+    Value::Dictionary(info)
+        .to_writer_xml(&mut xml)
+        .map_err(|_| invalid("Cannot write the USB map."))?;
+    // The same checks as for an imported map: port limits, duplicates, match.
+    inspect(&xml)
 }
 
 pub fn read(folder: &Path) -> Result<UsbMapInfo, AppError> {

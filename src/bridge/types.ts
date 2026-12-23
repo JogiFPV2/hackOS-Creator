@@ -82,6 +82,12 @@ export type { TaskUpdate } from './generated/TaskUpdate';
 export type { TouchpadVendor } from './generated/TouchpadVendor';
 export type { UpdateInfo } from './generated/UpdateInfo';
 export type { UsbControllerInfo } from './generated/UsbControllerInfo';
+export type {
+  UsbLiveController,
+  UsbLivePort,
+  UsbMapPort,
+  UsbMapSelection,
+} from './generated/UsbMapper';
 export type { UsbPortInfo } from './generated/UsbPortInfo';
 export type { ValidationIssue } from './generated/ValidationIssue';
 export type { ValidationResult } from './generated/ValidationResult';

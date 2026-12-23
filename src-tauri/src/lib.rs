@@ -65,6 +65,8 @@ pub fn run() {
             // EFI
             commands::efi::check_compatibility,
             commands::efi::import_usb_map,
+            commands::efi::get_usb_ports,
+            commands::efi::create_usb_map,
             commands::efi::plan_build,
             commands::efi::get_bios_settings,
             commands::efi::build_efi,

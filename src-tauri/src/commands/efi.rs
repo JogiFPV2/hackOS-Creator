@@ -53,6 +53,20 @@ pub async fn import_usb_map(path: String) -> Result<crate::domain::usb_map::UsbM
     blocking(move || crate::domain::usb_map::read(Path::new(&path))).await
 }
 
+/// USB ports of this PC with what is plugged in at this moment.
+#[tauri::command]
+pub async fn get_usb_ports() -> Result<Vec<crate::domain::usb_map::UsbLiveController>, AppError> {
+    blocking(crate::platform::usb_live_ports).await
+}
+
+/// Build a USB port map from the ports kept in the port mapper.
+#[tauri::command]
+pub async fn create_usb_map(
+    controllers: Vec<crate::domain::usb_map::UsbMapSelection>,
+) -> Result<crate::domain::usb_map::UsbMapInfo, AppError> {
+    blocking(move || crate::domain::usb_map::generate(&controllers)).await
+}
+
 /// Preview the plan (SMBIOS, kexts, SSDTs, quirks, boot-args) without downloading anything.
 #[tauri::command]
 pub async fn plan_build(profile: HardwareProfile, options: BuildOptions) -> Result<BuildPlan, AppError> {
