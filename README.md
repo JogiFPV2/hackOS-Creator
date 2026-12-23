@@ -18,6 +18,8 @@ Aplikacja, która z komputera PC robi instalator macOS: skanuje sprzęt, sprawdz
 
    **Instalacja bez internetu** (macOS 11 i nowsze, zapis tylko w Windowsie): po włączeniu tej opcji aplikacja pobiera też pełny instalator macOS i zapisuje go na drugiej partycji pendrive'a. W Recovery uruchamia się go jednym poleceniem w Terminalu; aplikacja pokazuje dokładną instrukcję po zapisie. Potrzebny jest pendrive 32 GB lub większy i około 18 GB wolnego miejsca na dysku. Cała instalacja tą drogą nie była jeszcze sprawdzona na prawdziwym sprzęcie.
 
+   **Osobny dysk wewnętrzny** (tylko w Windowsie): zamiast pendrive'a można przygotować drugi dysk w komputerze. Dostaje partycję EFI (512 MB) i Recovery (10 GB), a reszta zostaje wolna na macOS. Aplikacja blokuje dyski z Windowsem, Linuksem, macOS, plikami rozruchowymi, BitLockerem albo zawartością, której nie umie rozpoznać, i każe wpisać model oraz pojemność dysku. Ten tryb sprawdzono na wirtualnym dysku, jeszcze nie na prawdziwym.
+
 Szczegółowa lista obsługiwanego sprzętu: [docs/supported-hardware.md](docs/supported-hardware.md).
 
 ## Karty NVIDIA (GTX 16, RTX 20, 30, 40 i 50)

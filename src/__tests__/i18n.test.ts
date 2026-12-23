@@ -162,6 +162,8 @@ describe('i18n dictionaries', () => {
     const offline = guideFor(POST_INSTALL.en, { ...base, offline: true });
     expect(offline.map((s) => s.id).slice(0, 2)).toEqual(['boot-offline', 'copy-efi']);
     expect(offline[0].steps.join(' ')).toContain('bash /Volumes/HACKOS/install.sh');
+    const internal = guideFor(POST_INSTALL.en, { ...base, internal: true });
+    expect(internal.map((s) => s.id).slice(0, 3)).toEqual(['boot-internal', 'boot-order', 'usb-map']);
     expect(ids({ ...base, hasUsbMap: true })).not.toContain('usb-map');
     for (const [driver, guide] of [['nvidia_metal', 'nvidia-metal'], ['whatever_xe', 'intel-xe'], ['radeonized', 'rembrandt']] as const) {
       const steps = guideFor(POST_INSTALL.en, { ...base, externalGraphics: driver });

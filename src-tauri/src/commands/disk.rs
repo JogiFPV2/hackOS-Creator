@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, State};
 use tracing::{error, info, warn};
 
-use crate::contracts::{DiskInfo, FlashConfirmation, FlashProgress, PrivilegeStatus};
+use crate::contracts::{DiskInfo, FlashConfirmation, FlashProgress, InstallTarget, PrivilegeStatus};
 use crate::domain::model::MacOsVersion;
 use crate::error::AppError;
 use crate::paths::AppPaths;
@@ -53,9 +53,15 @@ pub async fn list_usb_devices() -> Result<Vec<DiskInfo>, AppError> {
     platform::list_disks().await
 }
 
+/// Internal disks for the EFI + Recovery layout; those with a system are blocked.
+#[tauri::command]
+pub async fn list_internal_disks() -> Result<Vec<DiskInfo>, AppError> {
+    platform::list_internal_disks().await
+}
+
 #[tauri::command]
 pub async fn get_disk_info(device: String) -> Result<DiskInfo, AppError> {
-    platform::disk_info(&device).await
+    platform::disk_info(&device, InstallTarget::Usb).await
 }
 
 #[tauri::command]
@@ -125,6 +131,7 @@ async fn current_state(
     efi_path: &str,
     recovery: Option<MacOsVersion>,
     offline: bool,
+    target: InstallTarget,
     paths: &AppPaths,
 ) -> Result<FlashState, AppError> {
     let disk = find_disk(all, device)?.clone();
@@ -145,10 +152,10 @@ async fn current_state(
     sources.extend(recovery_payload.as_ref().map(|r| r.dir.clone()));
     sources.extend(installer.as_ref().map(|i| i.dir.clone()));
     if sources.iter().any(|p| path_on_disk(&disk, p)) {
-        return Err(AppError::new("SOURCE_ON_TARGET", "The files to copy are stored on the USB drive that would be erased")
-            .with_suggestion("Choose a different USB drive."));
+        return Err(AppError::new("SOURCE_ON_TARGET", "The files to copy are stored on the drive that would be erased")
+            .with_suggestion("Choose a different drive."));
     }
-    check_capacity(disk.size_bytes, minimum_bytes(&efi, recovery_payload.as_ref(), installer.as_ref())?)?;
+    check_capacity(disk.size_bytes, minimum_bytes(target, &efi, recovery_payload.as_ref(), installer.as_ref())?)?;
     let binding = FlashBinding {
         device: disk.device_path.clone(),
         disk_fingerprint: build_fingerprint(&disk),
@@ -157,6 +164,7 @@ async fn current_state(
         recovery: recovery.map(|v| v.id().to_string()),
         payload_state_hash: recovery_payload.as_ref().map(|r| r.binding.clone()),
         installer_state_hash: installer.as_ref().map(|i| i.binding.clone()),
+        target: target.id().to_string(),
     };
     Ok(FlashState { disk, binding, efi, recovery_dir, installer_dir: installer.map(|i| i.dir) })
 }
@@ -183,8 +191,20 @@ async fn offline_payload(
 }
 
 fn minimum_bytes(
-    efi: &EfiPayload, recovery: Option<&payload::RecoveryPayload>, installer: Option<&InstallerPayload>,
+    target: InstallTarget, efi: &EfiPayload, recovery: Option<&payload::RecoveryPayload>, installer: Option<&InstallerPayload>,
 ) -> Result<u64, AppError> {
+    if target == InstallTarget::InternalDisk {
+        let recovery = recovery.ok_or_else(|| {
+            AppError::new("RECOVERY_NOT_READY", "An internal disk needs the macOS recovery image to start the installation")
+        })?;
+        if installer.is_some() {
+            return Err(AppError::new("OFFLINE_NEEDS_USB", "The offline installer can only be written to a USB drive"));
+        }
+        return flash_plan::internal_minimum_disk_bytes(
+            payload::required_capacity(efi, None),
+            recovery.total_bytes() + (64 << 20),
+        );
+    }
     let boot = payload::required_capacity(efi, recovery);
     match installer {
         Some(installer) => flash_plan::offline_minimum_disk_bytes(boot, payload::installer_capacity(installer)),
@@ -208,12 +228,12 @@ async fn installer_payload(
 
 #[tauri::command]
 pub async fn installer_minimum_disk_bytes(
-    efi_path: String, recovery: Option<MacOsVersion>, offline: bool, paths: State<'_, AppPaths>,
+    efi_path: String, recovery: Option<MacOsVersion>, offline: bool, target: InstallTarget, paths: State<'_, AppPaths>,
 ) -> Result<u64, AppError> {
     let _cache = paths.cache_access.read().await;
     let installer = offline_payload(recovery, offline, &paths).await?;
     let (efi, recovery, _) = installer_payload(&efi_path, recovery, &paths).await?;
-    minimum_bytes(&efi, recovery.as_ref(), installer.as_ref())
+    minimum_bytes(target, &efi, recovery.as_ref(), installer.as_ref())
 }
 
 /// Issue a short-lived, single-use token binding (disk identity, EFI hash,
@@ -224,13 +244,14 @@ pub async fn flash_prepare_confirmation(
     efi_path: String,
     recovery: Option<MacOsVersion>,
     offline: bool,
+    target: InstallTarget,
     security: State<'_, Arc<FlashSecurityContext>>,
     paths: State<'_, AppPaths>,
 ) -> Result<FlashConfirmation, AppError> {
     let _cache = paths.cache_access.read().await;
     ensure_can_write()?;
-    let all = platform::list_disks().await?;
-    let state = current_state(&all, &device, &efi_path, recovery, offline, &paths).await?;
+    let all = platform::list_targets(target).await?;
+    let state = current_state(&all, &device, &efi_path, recovery, offline, target, &paths).await?;
     let collisions = find_collisions(&state.binding.disk_fingerprint, &all, &state.disk.device_path);
     if !collisions.is_empty() {
         return Err(AppError::new(
@@ -249,6 +270,7 @@ pub async fn flash_prepare_confirmation(
         efi_hash: state.efi.tree_hash.clone(),
         recovery,
         offline,
+        target,
     })
 }
 
@@ -306,6 +328,7 @@ pub async fn flash_usb(
     token: String,
     recovery: Option<MacOsVersion>,
     offline: bool,
+    target: InstallTarget,
     task_registry: State<'_, Arc<TaskRegistry>>,
     security: State<'_, Arc<FlashSecurityContext>>,
     paths: State<'_, AppPaths>,
@@ -320,8 +343,8 @@ pub async fn flash_usb(
     // The confirmation is checked and consumed before any disk is touched.
     let claims = security.redeem_token(&token)?;
     ensure_can_write()?;
-    let all = platform::list_disks().await?;
-    let state = current_state(&all, &device, &efi_path, recovery, offline, &paths).await?;
+    let all = platform::list_targets(target).await?;
+    let state = current_state(&all, &device, &efi_path, recovery, offline, target, &paths).await?;
     claims.check_binding(&state.binding)?;
     // The platform code re-lists the disk and checks it against this right
     // before erasing it.
@@ -332,6 +355,7 @@ pub async fn flash_usb(
         efi_source: state.efi.root.clone(),
         recovery_source: state.recovery_dir.clone(),
         installer_source: state.installer_dir.clone(),
+        target,
         label: VOLUME_LABEL.to_string(),
     };
     drop(state);
@@ -349,7 +373,7 @@ pub async fn flash_usb(
         })
     };
     let reporter = FlashReporter { app, task_id: task_id.clone(), updates, last: Mutex::new((String::new(), None)) };
-    info!(task = %task_id, device = %job.device, recovery = ?recovery, "Flashing USB drive");
+    info!(task = %task_id, device = %job.device, recovery = ?recovery, "Writing the drive");
     let result = platform::flash(&job, &|phase, progress, message| reporter.report(phase, progress, message), &cancel).await;
 
     match &result {

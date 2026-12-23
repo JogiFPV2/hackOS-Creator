@@ -155,6 +155,55 @@ pub fn offline_minimum_disk_bytes(boot_bytes: u64, installer_bytes: u64) -> Resu
     Ok((offline_boot_volume_mb(boot_bytes) + installer_bytes.div_ceil(MIB) + PARTITION_HEADROOM_MB) * MIB)
 }
 
+/// Partitions of an internal macOS disk (MiB). The rest stays unallocated, so
+/// that Disk Utility can create the APFS container there.
+pub const INTERNAL_EFI_MB: u64 = 512;
+pub const INTERNAL_RECOVERY_MB: u64 = 10_240;
+/// Label of the partition with the recovery image.
+pub const RECOVERY_LABEL: &str = "RECOVERY";
+/// Free space left for macOS: the system, its installer and first updates.
+const INTERNAL_MACOS_MB: u64 = 45_000;
+/// GPT type of an EFI system partition, without braces.
+pub const ESP_GPT_TYPE: &str = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b";
+
+/// Minimum size of an internal macOS disk; both payloads must fit their partition.
+pub fn internal_minimum_disk_bytes(efi_bytes: u64, recovery_bytes: u64) -> Result<u64, AppError> {
+    if !cfg!(windows) {
+        return Err(AppError::new("UNSUPPORTED_PLATFORM", "Internal disks can be prepared on Windows only"));
+    }
+    if efi_bytes > INTERNAL_EFI_MB * MIB || recovery_bytes > INTERNAL_RECOVERY_MB * MIB {
+        return Err(AppError::new("PAYLOAD_TOO_LARGE", "The EFI or the recovery image does not fit its partition"));
+    }
+    Ok((INTERNAL_EFI_MB + INTERNAL_RECOVERY_MB + INTERNAL_MACOS_MB + PARTITION_HEADROOM_MB) * MIB)
+}
+
+/// diskpart script that turns a finished partition into the EFI system
+/// partition. This comes last: Windows cannot write to such a volume easily.
+pub fn diskpart_make_esp_script(disk: u32, partition: u32) -> String {
+    [
+        format!("select disk {disk}"),
+        format!("select partition {partition}"),
+        "remove all noerr".to_string(),
+        format!("set id={ESP_GPT_TYPE} override"),
+        "exit".to_string(),
+        String::new(),
+    ]
+    .join("\r\n")
+}
+
+/// PowerShell printing `GPTTYPE:<guid>` of a partition.
+pub fn windows_gpt_type_ps(disk: u32, partition: u32) -> String {
+    format!(
+        "Update-Disk -Number {disk} -ErrorAction SilentlyContinue\n\
+         $p = Get-Partition -DiskNumber {disk} -PartitionNumber {partition} -ErrorAction Stop\n\
+         Write-Output ('GPTTYPE:' + ([string]$p.GptType).Trim('{{', '}}').ToLower())\n"
+    )
+}
+
+pub fn is_esp(stdout: &str) -> bool {
+    stdout.lines().any(|l| l.trim().strip_prefix("GPTTYPE:").is_some_and(|t| t.eq_ignore_ascii_case(ESP_GPT_TYPE)))
+}
+
 /// Partition sizes (MiB) to try on Windows, largest first: the disk minus
 /// headroom, capped at [`WINDOWS_FAT32_MAX_MB`]; smaller fallbacks are used
 /// when Windows still refuses to format the volume as FAT32.
@@ -719,6 +768,26 @@ mod tests {
             assert!(offline_minimum_disk_bytes(900 * MIB, 18_000_000_000).unwrap() < 30_000_000_000);
         } else {
             assert_eq!(offline_minimum_disk_bytes(1, 1).unwrap_err().code, "UNSUPPORTED_PLATFORM");
+        }
+    }
+
+    #[test]
+    fn internal_disk_layout() {
+        let script = diskpart_flash_script(1, &[Some(INTERNAL_EFI_MB), Some(INTERNAL_RECOVERY_MB)]);
+        // Two partitions with fixed sizes: nothing takes the rest of the disk.
+        assert_eq!(script.matches("create partition primary").count(), 2);
+        assert!(script.contains("size=512\r\n") && script.contains("size=10240\r\n"));
+        let esp = diskpart_make_esp_script(1, 2);
+        assert!(esp.starts_with("select disk 1\r\nselect partition 2\r\n"));
+        assert!(esp.contains("set id=c12a7328-f81f-11d2-ba4b-00a0c93ec93b override"));
+        assert!(!esp.contains("clean"));
+        assert!(is_esp("GPTTYPE:c12a7328-f81f-11d2-ba4b-00a0c93ec93b\n"));
+        assert!(!is_esp("GPTTYPE:ebd0a0a2-b9e5-4433-87c0-68b6b72699c7\n"));
+        assert!(windows_gpt_type_ps(1, 2).contains(".Trim('{', '}')"));
+        if cfg!(windows) {
+            let minimum = internal_minimum_disk_bytes(200 * MIB, 900 * MIB).unwrap();
+            assert!((55_000_000_000..64_000_000_000).contains(&minimum));
+            assert_eq!(internal_minimum_disk_bytes(513 * MIB, 1).unwrap_err().code, "PAYLOAD_TOO_LARGE");
         }
     }
 

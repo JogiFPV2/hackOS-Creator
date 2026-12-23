@@ -469,6 +469,29 @@ pub struct FlashConfirmation {
     pub recovery: Option<MacOsVersion>,
     /// The full installer of the same release is written to a second volume.
     pub offline: bool,
+    pub target: InstallTarget,
+}
+
+/// Where the installer goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum InstallTarget {
+    /// A USB drive or memory card that starts the installation.
+    #[default]
+    Usb,
+    /// A separate internal disk: EFI and Recovery partitions, the rest stays
+    /// free for macOS.
+    InternalDisk,
+}
+
+impl InstallTarget {
+    pub fn id(self) -> &'static str {
+        match self {
+            InstallTarget::Usb => "usb",
+            InstallTarget::InternalDisk => "internal_disk",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

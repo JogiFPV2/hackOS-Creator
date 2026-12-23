@@ -2,7 +2,7 @@ import type { BuildPlan, BuildResult } from '../bridge/types';
 import type { Localized } from '../i18n/lang';
 
 export interface GuideStep {
-  id: 'boot' | 'boot-offline' | 'copy-efi' | 'usb-map' | 'tahoe-audio' | 'root-patch' | 'nvidia-metal' | 'intel-xe' | 'rembrandt' | 'intel-wifi' | 'simple-mtk' | 'iservices' | 'backup';
+  id: 'boot' | 'boot-offline' | 'boot-internal' | 'boot-order' | 'copy-efi' | 'usb-map' | 'tahoe-audio' | 'root-patch' | 'nvidia-metal' | 'intel-xe' | 'rembrandt' | 'intel-wifi' | 'simple-mtk' | 'iservices' | 'backup';
   title: string;
   body: string;
   /** Text between backticks is a command to type. */
@@ -15,6 +15,8 @@ export interface GuideContext {
   hasUsbMap?: boolean;
   /** The USB drive holds the full installer. */
   offline?: boolean;
+  /** An internal disk holds the EFI and Recovery partitions. */
+  internal?: boolean;
   needsRootPatch: boolean;
   tahoe: boolean;
   intelWifi: boolean;
@@ -71,6 +73,32 @@ const EN: GuideStep[] = [
       "Keep choosing the macOS installer / the disk name in the picker until the first macOS setup screen appears. Leave the USB drive plugged in until then.",
     ],
     link: 'https://github.com/corpnewt/UnPlugged',
+  },
+  {
+    id: 'boot-internal',
+    title: "Install macOS from the internal disk",
+    body: "The disk now has an EFI and a RECOVERY partition. The rest is free, and macOS goes there.",
+    steps: [
+      "Open the firmware boot menu (often F8, F11 or F12) and pick the disk you prepared (UEFI entry).",
+      "In the OpenCore picker choose the recovery entry (“macOS Base System” or similar).",
+      "Open Utilities → Terminal and find the disk by its size and the partition named RECOVERY: `diskutil list`",
+      "Create the macOS partition in the free space. Replace disk0s2 with the identifier of the RECOVERY partition: `diskutil addPartition disk0s2 APFS macOS 0`",
+      "Do not erase the whole disk in Disk Utility: that would delete the EFI and RECOVERY partitions you are starting from.",
+      "Quit Terminal and run “Reinstall macOS” on the volume “macOS”. The installer downloads macOS from Apple, so a working (preferably wired) network connection is needed.",
+      "Keep choosing the macOS installer / the disk name in the picker until the first macOS setup screen appears.",
+    ],
+    link: 'https://dortania.github.io/OpenCore-Install-Guide/installation/installation-process.html',
+  },
+  {
+    id: 'boot-order',
+    title: "Start OpenCore first",
+    body: "The EFI is on the macOS disk already, so nothing has to be copied.",
+    steps: [
+      "In the BIOS, put the macOS disk first in the boot order. Windows and Linux on other disks stay available in the OpenCore picker or the boot menu.",
+      "If Windows keeps putting its boot manager first, set Misc → Boot → LauncherOption to Full in config.plist.",
+      "Keep the RECOVERY partition: macOS Recovery starts from it when the system does not.",
+    ],
+    link: 'https://dortania.github.io/OpenCore-Post-Install/universal/oc2hdd.html',
   },
   {
     id: 'copy-efi',
@@ -227,6 +255,32 @@ const PL: GuideStep[] = [
     link: 'https://github.com/corpnewt/UnPlugged',
   },
   {
+    id: 'boot-internal',
+    title: "Zainstaluj macOS z dysku wewnętrznego",
+    body: "Na dysku są teraz partycje EFI i RECOVERY. Reszta jest wolna i tam trafi macOS.",
+    steps: [
+      "Otwórz menu startowe firmware’u (często F8, F11 lub F12) i wybierz przygotowany dysk (wpis UEFI).",
+      "W menu OpenCore wybierz wpis Recovery („macOS Base System” lub podobny).",
+      "Otwórz Narzędzia → Terminal i znajdź dysk po pojemności i partycji o nazwie RECOVERY: `diskutil list`",
+      "Utwórz partycję macOS w wolnym miejscu. Zamiast disk0s2 wpisz identyfikator partycji RECOVERY: `diskutil addPartition disk0s2 APFS macOS 0`",
+      "Nie wymazuj całego dysku w Narzędziu dyskowym: zniknęłyby partycje EFI i RECOVERY, z których właśnie startujesz.",
+      "Zamknij Terminal i uruchom „Zainstaluj ponownie macOS” na woluminie „macOS”. Instalator pobiera system z serwerów Apple, więc potrzebne jest działające połączenie, najlepiej przewodowe.",
+      "Wybieraj w menu instalator macOS lub nazwę dysku, aż pojawi się pierwszy ekran konfiguracji macOS.",
+    ],
+    link: 'https://dortania.github.io/OpenCore-Install-Guide/installation/installation-process.html',
+  },
+  {
+    id: 'boot-order',
+    title: "Ustaw OpenCore jako pierwszy",
+    body: "EFI jest już na dysku z macOS, więc nie trzeba nic kopiować.",
+    steps: [
+      "W BIOS-ie ustaw dysk z macOS jako pierwszy w kolejności rozruchu. Windows i Linux na innych dyskach nadal będą dostępne w menu OpenCore albo w menu startowym.",
+      "Jeśli Windows ciągle ustawia swój program rozruchowy jako pierwszy, zmień w config.plist Misc → Boot → LauncherOption na Full.",
+      "Zostaw partycję RECOVERY: uruchomisz z niej Recovery, gdy system nie wystartuje.",
+    ],
+    link: 'https://dortania.github.io/OpenCore-Post-Install/universal/oc2hdd.html',
+  },
+  {
     id: 'copy-efi',
     title: 'Skopiuj EFI na dysk wewnętrzny',
     body: 'Dopóki tego nie zrobisz, macOS uruchomi się tylko z podłączonym pendrive’em.',
@@ -381,6 +435,32 @@ const TR: GuideStep[] = [
     link: 'https://github.com/corpnewt/UnPlugged',
   },
   {
+    id: 'boot-internal',
+    title: "macOS’u dahili diskten yükleyin",
+    body: "Diskte artık bir EFI ve bir RECOVERY bölümü var. Kalan alan boş ve macOS oraya kurulur.",
+    steps: [
+      "Firmware önyükleme menüsünü açın (genellikle F8, F11 veya F12) ve hazırladığınız diski seçin (UEFI girdisi).",
+      "OpenCore menüsünde kurtarma girdisini seçin (“macOS Base System” veya benzeri).",
+      "Yardımcı Programlar → Terminal’i açın ve diski boyutundan ve RECOVERY adlı bölümden bulun: `diskutil list`",
+      "Boş alanda macOS bölümünü oluşturun. disk0s2 yerine RECOVERY bölümünün tanımlayıcısını yazın: `diskutil addPartition disk0s2 APFS macOS 0`",
+      "Disk İzlencesi’nde diskin tamamını silmeyin: başlattığınız EFI ve RECOVERY bölümleri de silinir.",
+      "Terminal’i kapatın ve “macOS” biriminde “macOS’u Yeniden Yükle”yi çalıştırın. Yükleyici macOS’u Apple’dan indirir; çalışan (tercihen kablolu) bir ağ bağlantısı gerekir.",
+      "İlk macOS kurulum ekranı gelene kadar menüde macOS yükleyicisini / disk adını seçmeye devam edin.",
+    ],
+    link: 'https://dortania.github.io/OpenCore-Install-Guide/installation/installation-process.html',
+  },
+  {
+    id: 'boot-order',
+    title: "Önce OpenCore başlasın",
+    body: "EFI zaten macOS diskinde, kopyalanacak bir şey yok.",
+    steps: [
+      "BIOS’ta macOS diskini önyükleme sırasında birinci yapın. Diğer disklerdeki Windows ve Linux, OpenCore menüsünde veya önyükleme menüsünde kalır.",
+      "Windows önyükleme yöneticisini sürekli başa alıyorsa config.plist içinde Misc → Boot → LauncherOption değerini Full yapın.",
+      "RECOVERY bölümünü saklayın: sistem başlamazsa macOS Kurtarma oradan başlar.",
+    ],
+    link: 'https://dortania.github.io/OpenCore-Post-Install/universal/oc2hdd.html',
+  },
+  {
     id: 'copy-efi',
     title: "EFI'yi dahili diske kopyalayın",
     body: "Bunu yapana kadar bilgisayar macOS'u yalnızca USB bellek takılıyken başlatabilir.",
@@ -509,8 +589,11 @@ export const POST_INSTALL: Localized<GuideStep[]> = { en: EN, pl: PL, tr: TR };
 /** Guide steps that apply to this build. */
 export function guideFor(steps: readonly GuideStep[], ctx: GuideContext): GuideStep[] {
   return steps.filter((s) => {
-    if (s.id === 'boot') return !ctx.offline;
-    if (s.id === 'boot-offline') return ctx.offline === true;
+    if (s.id === 'boot') return !ctx.offline && !ctx.internal;
+    if (s.id === 'boot-offline') return ctx.offline === true && !ctx.internal;
+    if (s.id === 'boot-internal' || s.id === 'boot-order') return ctx.internal === true;
+    // The EFI is on the internal disk already.
+    if (s.id === 'copy-efi') return !ctx.internal;
     if (s.id === 'nvidia-metal') return ctx.externalGraphics === 'nvidia_metal';
     if (s.id === 'rembrandt') return ctx.externalGraphics === 'radeonized';
     if (s.id === 'intel-xe') return ctx.externalGraphics === 'whatever_xe';

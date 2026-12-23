@@ -10,22 +10,23 @@ use std::time::Duration;
 
 use tracing::{info, warn};
 
-use crate::contracts::DiskInfo;
+use crate::contracts::{DiskInfo, InstallTarget};
 use crate::error::AppError;
 use crate::platform::{FlashJob, FlashProgressFn};
 use crate::safety::device_path::validate_windows_disk;
 use crate::safety::disk_identity::ensure_confirmed;
-use crate::safety::disks::windows::{parse_inventory, WindowsHost, INVENTORY_SCRIPT};
+use crate::safety::disks::windows::{parse_internal, parse_inventory, WindowsHost, INVENTORY_SCRIPT};
 use crate::safety::disks::{self, drive_letter};
 use crate::safety::flash_plan::{
-    check_capacity, diskpart_error_is_size, diskpart_error_is_transient, diskpart_flash_script, diskpart_rescan_script,
-    format_error_is_transient, format_volume_ps, minimum_disk_bytes, offline_boot_volume_mb, offline_minimum_disk_bytes, parse_diskpart_result, parse_format_volume_result,
+    check_capacity, diskpart_error_is_size, diskpart_error_is_transient, diskpart_flash_script, diskpart_make_esp_script, diskpart_rescan_script,
+    format_error_is_transient, format_volume_ps, internal_minimum_disk_bytes, is_esp, minimum_disk_bytes, offline_boot_volume_mb, offline_minimum_disk_bytes, parse_diskpart_result, parse_format_volume_result,
     parse_partition_number, parse_volume_root, partition_capacity, windows_diskpart_ps, windows_partition_query_ps,
-    windows_partition_sizes, windows_volume_query_ps, DiskpartResult, FlashPhase, FormatVolumeResult,
-    VolumeFormat, WindowsIdentity, INSTALLER_LABEL, VOLUME_LABEL,
+    windows_gpt_type_ps, windows_partition_sizes, windows_volume_query_ps, DiskpartResult, FlashPhase, FormatVolumeResult,
+    VolumeFormat, WindowsIdentity, INSTALLER_LABEL, INTERNAL_EFI_MB, INTERNAL_RECOVERY_MB,
+    RECOVERY_LABEL, VOLUME_LABEL,
 };
 use crate::safety::payload::{
-    copy_installer, copy_payload, inspect_installer, installer_capacity, load_payload, read_target, required_capacity, verify_installer, verify_target, CopyStage, EfiPayload, InstallerPayload, RecoveryPayload,
+    copy_installer, copy_payload_to, inspect_installer, installer_capacity, load_payload, read_target_from, required_capacity, verify_installer, verify_target, CopyStage, EfiPayload, InstallerPayload, RecoveryPayload,
 };
 use crate::services::process;
 use crate::tasks::cancellation::CancellationToken;
@@ -62,6 +63,44 @@ pub async fn list_disks() -> Result<Vec<DiskInfo>, AppError> {
     Ok(disks)
 }
 
+pub async fn list_internal_disks() -> Result<Vec<DiskInfo>, AppError> {
+    if !process::is_elevated() {
+        return Err(process::admin_required());
+    }
+    let output = process::powershell(INVENTORY_SCRIPT, PS_TIMEOUT).await?.ensure_success("Reading the disk list")?;
+    let mut disks = parse_internal(&output.stdout, &WindowsHost { app_drives: app_drives() })?;
+    for disk in disks.iter_mut().filter(|d| d.partition_table.is_none() && !disks::is_blocked(d)) {
+        let device = disk.device_path.clone();
+        let blank = tokio::task::spawn_blocking(move || starts_blank(&device))
+            .await
+            .map_err(|e| AppError::new("INTERNAL_ERROR", e.to_string()))?;
+        disk.blocked_reason = blank_verdict(blank);
+    }
+    disks::sort_disks(&mut disks);
+    info!(count = disks.len(), "Internal disks enumerated");
+    Ok(disks)
+}
+
+/// A disk without a partition table can still hold a whole file system
+/// (Linux, LUKS, ZFS). All of them write to the first MiB.
+fn starts_blank(device: &str) -> std::io::Result<bool> {
+    use std::io::Read;
+    let mut start = vec![0u8; 1024 * 1024];
+    std::fs::File::open(device)?.read_exact(&mut start)?;
+    Ok(start.iter().all(|byte| *byte == 0))
+}
+
+fn blank_verdict(blank: std::io::Result<bool>) -> Option<String> {
+    match blank {
+        Ok(true) => None,
+        Ok(false) => Some("The disk has data but no partition table Windows knows; it may belong to another system".into()),
+        Err(error) => {
+            warn!("The start of the disk could not be read: {error}");
+            Some("Some partitions of this disk could not be read".into())
+        }
+    }
+}
+
 async fn run_diskpart(disk: u32, script: &str, identity: Option<&WindowsIdentity<'_>>) -> Result<DiskpartResult, AppError> {
     let ps = windows_diskpart_ps(disk, script, identity);
     let output = process::powershell(&ps, DISKPART_TIMEOUT).await?;
@@ -84,7 +123,7 @@ async fn diskpart_with_retries(
         match run_diskpart(disk, script, identity).await? {
             DiskpartResult::IdentityChanged => {
                 return Err(AppError::new("DISK_IDENTITY_CHANGED", "The disk no longer matches the one you confirmed")
-                    .with_suggestion("Select the USB drive again."));
+                    .with_suggestion("Select the drive again."));
             }
             DiskpartResult::Finished { exit_code: 0, .. } => return Ok(()),
             DiskpartResult::Finished { exit_code, output } => {
@@ -102,7 +141,7 @@ async fn diskpart_with_retries(
         }
     }
     Err(AppError::new("DISKPART_FAILED", format!("{what} failed: {}", tail(&last)))
-        .with_suggestion("Unplug and reconnect the USB drive, close Explorer windows showing it, and try again."))
+        .with_suggestion("Close Explorer and other programs that use the drive and try again. Reconnect it first if it is a USB drive."))
 }
 
 fn tail(text: &str) -> String {
@@ -157,7 +196,7 @@ async fn format_volume(
             FormatVolumeResult::Ok => return Ok(()),
             FormatVolumeResult::IdentityChanged => {
                 return Err(AppError::new("DISK_IDENTITY_CHANGED", "The disk or partition changed before formatting")
-                    .with_suggestion("Select the USB drive again."));
+                    .with_suggestion("Select the drive again."));
             }
             FormatVolumeResult::Failed(message) if diskpart_error_is_size(&message) => {
                 return Err(AppError::new("FAT32_TOO_LARGE", message));
@@ -173,8 +212,8 @@ async fn format_volume(
         }
     }
     Err(
-        AppError::new("FORMAT_FAILED", format!("Formatting the USB drive as {} failed: {last}", format.name()))
-            .with_suggestion("Unplug and reconnect the USB drive, close Explorer windows showing it, and try again."),
+        AppError::new("FORMAT_FAILED", format!("Formatting the drive as {} failed: {last}", format.name()))
+            .with_suggestion("Close Explorer and other programs that use the drive and try again. Reconnect it first if it is a USB drive."),
     )
 }
 
@@ -194,10 +233,10 @@ async fn prepare_volumes(
     volumes: &[NewVolume],
     report: &(dyn Fn(FlashPhase, f64, &str) + Send + Sync),
 ) -> Result<Vec<PathBuf>, AppError> {
-    report(FlashPhase::Partition, 0.0, "Erasing the USB drive and creating a GPT partition");
+    report(FlashPhase::Partition, 0.0, "Erasing the drive and creating a GPT partition table");
     let sizes: Vec<Option<u64>> = volumes.iter().map(|v| v.size_mb).collect();
     let script = diskpart_flash_script(disk, &sizes);
-    diskpart_with_retries(disk, &script, Some(identity), "Erasing and partitioning the USB drive").await?;
+    diskpart_with_retries(disk, &script, Some(identity), "Erasing and partitioning the drive").await?;
     report(FlashPhase::Partition, 1.0, "GPT partition created");
     let mut roots = Vec::new();
     for (index, volume) in volumes.iter().enumerate() {
@@ -207,8 +246,20 @@ async fn prepare_volumes(
         format_volume(disk, partition, volume.format, volume.label, identity).await?;
         roots.push(find_volume_root(disk, partition).await?);
     }
-    report(FlashPhase::Format, 1.0, "The USB drive is formatted");
+    report(FlashPhase::Format, 1.0, "The drive is formatted");
     Ok(roots)
+}
+
+/// Give the first partition the EFI system type, so that the firmware offers
+/// the disk as a boot device.
+async fn make_esp(disk: u32, identity: &WindowsIdentity<'_>) -> Result<(), AppError> {
+    let partition = find_partition(disk, 0).await?;
+    diskpart_with_retries(disk, &diskpart_make_esp_script(disk, partition), Some(identity), "Creating the EFI system partition").await?;
+    let output = process::powershell(&windows_gpt_type_ps(disk, partition), PS_TIMEOUT).await?;
+    if !is_esp(&output.stdout) {
+        return Err(AppError::new("PARTITION_FAILED", "Windows did not turn the first partition into an EFI system partition"));
+    }
+    Ok(())
 }
 
 async fn flush_volume(root: &Path) {
@@ -232,8 +283,8 @@ pub async fn flash(job: &FlashJob, progress: FlashProgressFn<'_>, cancel: &Cance
         progress(phase.as_str(), overall, message);
     };
 
-    report(FlashPhase::Prepare, 0.0, "Checking the USB drive");
-    let disk = crate::platform::disk_info(&job.device).await?;
+    report(FlashPhase::Prepare, 0.0, "Checking the drive");
+    let disk = crate::platform::disk_info(&job.device, job.target).await?;
     if disks::is_blocked(&disk) {
         return Err(AppError::new("DISK_BLOCKED", disk.blocked_reason.clone().unwrap_or_else(|| "This disk cannot be erased".into())));
     }
@@ -248,14 +299,16 @@ pub async fn flash(job: &FlashJob, progress: FlashProgressFn<'_>, cancel: &Cance
         ),
         None => None,
     };
-    write_disk(number, &disk, &efi, recovery.as_ref(), installer.as_ref(), &report, cancel).await
+    write_disk(number, &disk, job.target, &efi, recovery.as_ref(), installer.as_ref(), &report, cancel).await
 }
 
 /// Erase disk `number`, which the caller has checked and confirmed, and write
 /// and verify the payload.
+#[allow(clippy::too_many_arguments)]
 async fn write_disk(
     number: u32,
     disk: &DiskInfo,
+    target: InstallTarget,
     efi: &EfiPayload,
     recovery: Option<&RecoveryPayload>,
     installer: Option<&InstallerPayload>,
@@ -263,9 +316,20 @@ async fn write_disk(
     cancel: &CancellationToken,
 ) -> Result<(), AppError> {
     let needed = required_capacity(efi, recovery);
-    let boot = |size_mb| NewVolume { size_mb: Some(size_mb), format: VolumeFormat::Fat32, label: VOLUME_LABEL };
+    let fat32 = |size_mb, label| NewVolume { size_mb: Some(size_mb), format: VolumeFormat::Fat32, label };
+    let boot = |size_mb| fat32(size_mb, VOLUME_LABEL);
+    let internal = target == InstallTarget::InternalDisk;
     // Layouts to try: smaller FAT32 volumes follow when Windows refuses a large one.
     let layouts: Vec<Vec<NewVolume>> = match installer {
+        _ if internal => {
+            let recovery = recovery.ok_or_else(|| {
+                AppError::new("RECOVERY_NOT_READY", "An internal disk needs the macOS recovery image to start the installation")
+            })?;
+            let minimum = internal_minimum_disk_bytes(required_capacity(efi, None), recovery.total_bytes())?;
+            check_capacity(disk.size_bytes, minimum)?;
+            // The rest of the disk stays unallocated for macOS.
+            vec![vec![boot(INTERNAL_EFI_MB), fat32(INTERNAL_RECOVERY_MB, RECOVERY_LABEL)]]
+        }
         Some(installer) => {
             check_capacity(disk.size_bytes, offline_minimum_disk_bytes(needed, installer_capacity(installer))?)?;
             let rest = NewVolume { size_mb: None, format: VolumeFormat::ExFat, label: INSTALLER_LABEL };
@@ -306,30 +370,37 @@ async fn write_disk(
         }
     }
     let Some(root) = roots.first() else {
-        return Err(last_error.unwrap_or_else(|| AppError::new("FORMAT_FAILED", "Formatting the USB drive failed")));
+        return Err(last_error.unwrap_or_else(|| AppError::new("FORMAT_FAILED", "Formatting the drive failed")));
     };
     info!(root = %root.display(), "FAT32 volume ready");
 
-    copy_payload(root, efi, recovery, &|stage, fraction, message| match stage {
+    let recovery_root = if internal { roots.get(1).unwrap_or(root) } else { root };
+    copy_payload_to(root, recovery_root, efi, recovery, &|stage, fraction, message| match stage {
         CopyStage::Efi => report(FlashPhase::CopyEfi, fraction, message),
         CopyStage::Recovery => report(FlashPhase::CopyRecovery, fraction, message),
     })
     .await?;
-    let second = installer.zip(roots.get(1));
+    let second = installer.filter(|_| !internal).zip(roots.get(1));
     if let Some((installer, root)) = second {
         copy_installer(root, installer, &|fraction, message| report(FlashPhase::CopyInstaller, fraction, message)).await?;
     }
 
-    report(FlashPhase::Verify, 0.0, "Verifying the USB drive");
+    report(FlashPhase::Verify, 0.0, "Verifying the drive");
     flush_volume(root).await;
-    let target = read_target(root, efi, recovery).await?;
-    verify_target(efi, recovery, &target)?;
+    if recovery_root != root {
+        flush_volume(recovery_root).await;
+    }
+    let found = read_target_from(root, recovery_root, efi, recovery).await?;
+    verify_target(efi, recovery, &found)?;
     if let Some((installer, root)) = second {
         flush_volume(root).await;
         verify_installer(root, installer, &|fraction, message| report(FlashPhase::Verify, fraction, message)).await?;
     }
+    if internal {
+        make_esp(number, &identity).await?;
+    }
     report(FlashPhase::Verify, 1.0, "Verified");
-    report(FlashPhase::Complete, 1.0, "The USB drive is ready");
+    report(FlashPhase::Complete, 1.0, "The drive is ready");
     Ok(())
 }
 
@@ -350,6 +421,20 @@ mod tests {
         let output = std::process::Command::new("diskpart.exe").arg("/s").arg(&file).output().unwrap();
         let text = String::from_utf8_lossy(&output.stdout).into_owned();
         (output.status.success(), text)
+    }
+
+    impl VirtualDisk {
+        /// Create and attach the disk; returns its number.
+        async fn attach(&self, dir: &Path, size_mb: u64) -> u32 {
+            let path = self.file.display();
+            let (attached, text) = diskpart(
+                dir,
+                &format!("create vdisk file=\"{path}\" maximum={size_mb} type=expandable\r\nattach vdisk\r\n"),
+            );
+            assert!(attached, "{text}");
+            let query = format!("(Get-DiskImage -ImagePath {} | Get-Disk).Number", process::ps_quote(&path.to_string()));
+            powershell(&query).await.trim().parse().unwrap()
+        }
     }
 
     impl Drop for VirtualDisk {
@@ -375,9 +460,7 @@ mod tests {
         let dir = TempDir::new();
         let disk = VirtualDisk { file: dir.0.join("stick.vhdx") };
         let path = disk.file.display();
-        let (attached, text) =
-            diskpart(&dir.0, &format!("create vdisk file=\"{path}\" maximum=40000 type=expandable\r\nattach vdisk\r\n"));
-        assert!(attached, "{text}");
+        disk.attach(&dir.0, 40_000).await;
         let query = format!("(Get-DiskImage -ImagePath {} | Get-Disk) | Select-Object Number, Size, FriendlyName | ConvertTo-Json -Compress",
             process::ps_quote(&path.to_string()));
         let found: serde_json::Value = serde_json::from_str(powershell(&query).await.trim()).unwrap();
@@ -407,7 +490,7 @@ mod tests {
         );
         let report = |phase: FlashPhase, _: f64, message: &str| println!("{}: {message}", phase.as_str());
 
-        write_disk(number, &info, &efi, recovery.as_ref(), Some(&installer), &report, &CancellationToken::new()).await.unwrap();
+        write_disk(number, &info, InstallTarget::Usb, &efi, recovery.as_ref(), Some(&installer), &report, &CancellationToken::new()).await.unwrap();
         let listed = powershell(&volumes).await;
         println!("{listed}");
         assert!(listed.contains("OPENCORE FAT32") && listed.contains("HACKOS exFAT 131072"), "{listed}");
@@ -416,8 +499,62 @@ mod tests {
         assert!(root.join(INSTALLER_PACKAGE).is_file() && root.join(INSTALLER_SCRIPT_NAME).is_file());
 
         // The same disk again with the ordinary layout: one volume.
-        write_disk(number, &info, &efi, recovery.as_ref(), None, &report, &CancellationToken::new()).await.unwrap();
+        write_disk(number, &info, InstallTarget::Usb, &efi, recovery.as_ref(), None, &report, &CancellationToken::new()).await.unwrap();
         let listed = powershell(&volumes).await;
         assert!(listed.contains("OPENCORE FAT32") && !listed.contains("HACKOS"), "{listed}");
+    }
+
+    /// The internal layout on a virtual disk, and what the real inventory of
+    /// Windows says about that disk before and after.
+    #[tokio::test]
+    #[ignore = "creates and erases a virtual disk; needs administrator rights"]
+    async fn internal_layout_on_a_virtual_disk() {
+        let dir = TempDir::new();
+        let disk = VirtualDisk { file: dir.0.join("internal.vhdx") };
+        let number = disk.attach(&dir.0, 80_000).await;
+        // The inventory never offers virtual disks: present this one as SATA.
+        let inventory = || async {
+            let mut value: serde_json::Value = serde_json::from_str(powershell(INVENTORY_SCRIPT).await.trim()).unwrap();
+            let mine = value["Disks"].as_array_mut().unwrap().iter_mut().find(|d| d["Number"] == number).unwrap();
+            println!("{mine}");
+            mine["BusType"] = "SATA".into();
+            let all = parse_internal(&value.to_string(), &WindowsHost { app_drives: app_drives() }).unwrap();
+            all.into_iter().find(|d| d.device_path.ends_with(&format!("PhysicalDrive{number}"))).unwrap()
+        };
+        let info = inventory().await;
+        assert!(!disks::is_blocked(&info) && info.partition_table.is_none(), "{info:?}");
+        assert!(starts_blank(&info.device_path).unwrap());
+        // The identity check compares the bus Windows reports.
+        let info = DiskInfo { transport: None, ..info };
+
+        make_efi(&dir.0);
+        make_recovery(&dir.0.join("recovery"));
+        let (efi, recovery) = load_payload(&dir.0, Some(&dir.0.join("recovery"))).await.unwrap();
+        let report = |phase: FlashPhase, _: f64, message: &str| println!("{}: {message}", phase.as_str());
+        for _ in 0..2 {
+            let cancel = CancellationToken::new();
+            write_disk(number, &info, InstallTarget::InternalDisk, &efi, recovery.as_ref(), None, &report, &cancel).await.unwrap();
+            let listed = powershell(&format!(
+                "@(Get-Partition -DiskNumber {number} | Sort-Object Offset | ForEach-Object {{ [string]$_.Size + ' ' + $_.GptType }}) -join ';'; (Get-Disk -Number {number}).LargestFreeExtent"
+            ))
+            .await;
+            println!("{listed}");
+            assert!(listed.contains("536870912 {c12a7328-f81f-11d2-ba4b-00a0c93ec93b}"), "{listed}");
+            assert!(listed.contains("10737418240 {ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}"), "{listed}");
+            let free: u64 = listed.lines().last().unwrap().trim().parse().unwrap();
+            assert!(free > 65_000_000_000, "{listed}");
+            // The app offers its own layout again.
+            let again = inventory().await;
+            assert!(!disks::is_blocked(&again), "{again:?}");
+        }
+
+        // One more partition, unknown to Windows, blocks the disk.
+        let (ok, text) = diskpart(
+            &dir.0,
+            &format!("select disk {number}\r\ncreate partition primary size=1000 id=0fc63daf-8483-4772-8e79-3d69d8477de4\r\n"),
+        );
+        assert!(ok, "{text}");
+        let linux = inventory().await;
+        assert!(linux.blocked_reason.as_deref().unwrap().contains("another system"), "{linux:?}");
     }
 }

@@ -5,6 +5,7 @@ import type {
   DiskInfo,
   FlashConfirmation,
   FlashProgress,
+  InstallTarget,
   MacOsVersion,
   PrivilegeStatus,
   RecoveryCacheInfo,
@@ -20,6 +21,8 @@ interface DeployState {
   privileges: PrivilegeStatus | null;
   privilegesError: AppError | null;
 
+  /** A USB drive, or a separate internal disk with EFI and Recovery partitions. */
+  place: InstallTarget;
   disks: DiskInfo[];
   disksLoaded: boolean;
   disksLoading: boolean;
@@ -52,9 +55,12 @@ interface DeployState {
   flashed: boolean;
   /** That drive also holds the full installer. */
   flashedOffline: boolean;
+  /** What kind of drive that was. */
+  flashedPlace: InstallTarget;
 
   loadPrivileges: () => Promise<void>;
   refreshDisks: () => Promise<void>;
+  setPlace: (place: InstallTarget) => void;
   select: (device: string | null) => void;
   setIncludeRecovery: (value: boolean) => void;
   setOffline: (value: boolean) => void;
@@ -95,6 +101,7 @@ const flashInitial = {
   flashError: null,
   flashed: false,
   flashedOffline: false,
+  flashedPlace: 'usb' as InstallTarget,
 };
 
 const recoveryInitial = {
@@ -111,6 +118,7 @@ const recoveryInitial = {
 export const useDeploy = create<DeployState>((set, get) => ({
   privileges: null,
   privilegesError: null,
+  place: 'usb',
   disks: [],
   disksLoaded: false,
   disksLoading: false,
@@ -134,7 +142,7 @@ export const useDeploy = create<DeployState>((set, get) => ({
     const ticket = ++diskSequence;
     set({ disksLoading: true, disksError: null });
     try {
-      const disks = await api.listUsbDevices();
+      const disks = get().place === 'usb' ? await api.listUsbDevices() : await api.listInternalDisks();
       if (ticket !== diskSequence) return;
       const selected = get().selected;
       const disk = disks.find((d) => d.devicePath === selected);
@@ -152,6 +160,23 @@ export const useDeploy = create<DeployState>((set, get) => ({
     } catch (err) {
       if (ticket === diskSequence) set({ disksError: toAppError(err), disksLoading: false, disksLoaded: true });
     }
+  },
+
+  setPlace: (place) => {
+    if (place === get().place || get().flashStatus === 'running') return;
+    // A listing of the other kind that is still running must not land here.
+    diskSequence += 1;
+    set({
+      place,
+      disks: [],
+      disksLoaded: false,
+      disksLoading: false,
+      disksError: null,
+      selected: null,
+      // An internal disk starts from its Recovery partition; the full installer needs a USB drive.
+      ...(place === 'internal_disk' ? { includeRecovery: true, offline: false } : {}),
+      ...invalidateConfirmation(),
+    });
   },
 
   select: (device) => set({ selected: device, ...invalidateConfirmation() }),
@@ -212,7 +237,7 @@ export const useDeploy = create<DeployState>((set, get) => ({
     const ticket = ++prepareSequence;
     set({ preparing: true, prepareError: null, confirmation: null });
     try {
-      const confirmation = await api.flashPrepareConfirmation(device, efiPath, recovery, offline);
+      const confirmation = await api.flashPrepareConfirmation(device, efiPath, recovery, offline, get().place);
       if (ticket !== prepareSequence) return null;
       set({ confirmation, preparing: false });
       return confirmation;
@@ -240,8 +265,8 @@ export const useDeploy = create<DeployState>((set, get) => ({
     });
     useWizard.getState().lock('flash');
     try {
-      await api.flashUsb(confirmation.device, efiPath, confirmation.token, confirmation.recovery, confirmation.offline);
-      set({ flashStatus: 'done', flashed: true, flashedOffline: confirmation.offline });
+      await api.flashUsb(confirmation.device, efiPath, confirmation.token, confirmation.recovery, confirmation.offline, confirmation.target);
+      set({ flashStatus: 'done', flashed: true, flashedOffline: confirmation.offline, flashedPlace: confirmation.target });
       return true;
     } catch (err) {
       set({ flashStatus: 'failed', flashError: toAppError(err) });
@@ -289,6 +314,7 @@ export const useDeploy = create<DeployState>((set, get) => ({
     set({
       privileges: null,
       privilegesError: null,
+      place: 'usb',
       disks: [],
       disksLoaded: false,
       disksLoading: false,

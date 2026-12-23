@@ -240,8 +240,8 @@ pub async fn verify_installer(
     progress: &(dyn Fn(f64, &str) + Send + Sync),
 ) -> Result<(), AppError> {
     let fail = |what: String| {
-        AppError::new("VERIFY_FAILED", format!("Verification of the USB drive failed: {what}"))
-            .with_suggestion("The drive may be faulty or counterfeit. Try another USB drive.")
+        AppError::new("VERIFY_FAILED", format!("Verification of the drive failed: {what}"))
+            .with_suggestion("The drive may be faulty or counterfeit. Try another one.")
     };
     let script = tokio::fs::read(target_root.join(INSTALLER_SCRIPT_NAME)).await.unwrap_or_default();
     if script != INSTALLER_SCRIPT.as_bytes() {
@@ -498,10 +498,10 @@ pub fn is_disk_full(error: &std::io::Error) -> bool {
 
 fn copy_error(rel: &str, err: std::io::Error) -> AppError {
     if is_disk_full(&err) {
-        AppError::new("TARGET_FULL", format!("The USB drive ran out of space while writing {rel}"))
+        AppError::new("TARGET_FULL", format!("The drive ran out of space while writing {rel}"))
     } else {
-        AppError::new("COPY_FAILED", format!("Writing {rel} to the USB drive failed: {err}"))
-            .with_suggestion("Try another USB port or drive.")
+        AppError::new("COPY_FAILED", format!("Writing {rel} failed: {err}"))
+            .with_suggestion("Try another drive or, for a USB drive, another port.")
     }
 }
 
@@ -561,6 +561,17 @@ pub async fn copy_payload(
     recovery: Option<&RecoveryPayload>,
     progress: &(dyn Fn(CopyStage, f64, &str) + Send + Sync),
 ) -> Result<(), AppError> {
+    copy_payload_to(target_root, target_root, efi, recovery, progress).await
+}
+
+/// Like [`copy_payload`], with the recovery files on a volume of their own.
+pub async fn copy_payload_to(
+    target_root: &Path,
+    recovery_root: &Path,
+    efi: &EfiPayload,
+    recovery: Option<&RecoveryPayload>,
+    progress: &(dyn Fn(CopyStage, f64, &str) + Send + Sync),
+) -> Result<(), AppError> {
     for dir in &efi.dirs {
         tokio::fs::create_dir_all(target_path(target_root, dir)).await.map_err(|e| copy_error(dir, e))?;
     }
@@ -573,14 +584,14 @@ pub async fn copy_payload(
         progress(CopyStage::Efi, done as f64 / total, &file.rel);
     }
     if let Some(recovery) = recovery {
-        let dir = target_path(target_root, RECOVERY_DIR_NAME);
+        let dir = target_path(recovery_root, RECOVERY_DIR_NAME);
         tokio::fs::create_dir_all(&dir).await.map_err(|e| copy_error(RECOVERY_DIR_NAME, e))?;
         let total = recovery.total_bytes().max(1) as f64;
         let mut done = 0u64;
         let mut last_report = 0u64;
         progress(CopyStage::Recovery, 0.0, "Copying macOS recovery");
         for file in recovery.files() {
-            let dest = target_path(target_root, &file.rel);
+            let dest = target_path(recovery_root, &file.rel);
             copy_file(&file.source, &dest, &file.rel, |n| {
                 done += n;
                 if done - last_report >= 16 << 20 {
@@ -596,6 +607,7 @@ pub async fn copy_payload(
     {
         let root = target_root.to_owned();
         let with_recovery = recovery.is_some();
+        debug_assert_eq!(target_root, recovery_root);
         tokio::task::spawn_blocking(move || remove_apple_double(&root, with_recovery)).await
             .map_err(|e| AppError::new("INTERNAL_ERROR", e.to_string()))??;
     }
@@ -616,18 +628,28 @@ pub struct TargetReport {
 
 /// Read back sizes of every payload file and hashes of the EFI and recovery files.
 pub async fn read_target(target_root: &Path, efi: &EfiPayload, recovery: Option<&RecoveryPayload>) -> Result<TargetReport, AppError> {
+    read_target_from(target_root, target_root, efi, recovery).await
+}
+
+/// Like [`read_target`], with the recovery files on a volume of their own.
+pub async fn read_target_from(
+    target_root: &Path,
+    recovery_root: &Path,
+    efi: &EfiPayload,
+    recovery: Option<&RecoveryPayload>,
+) -> Result<TargetReport, AppError> {
     let mut report = TargetReport::default();
     for dir in &efi.dirs {
         if tokio::fs::symlink_metadata(target_path(target_root, dir)).await.is_ok_and(|m| m.is_dir()) {
             report.dirs.insert(dir.to_lowercase());
         }
     }
-    let mut files: Vec<&PayloadFile> = efi.files.iter().collect();
+    let mut files: Vec<(&Path, &PayloadFile)> = efi.files.iter().map(|f| (target_root, f)).collect();
     if let Some(recovery) = recovery {
-        files.extend(recovery.files());
+        files.extend(recovery.files().map(|f| (recovery_root, f)));
     }
-    for file in files {
-        let path = target_path(target_root, &file.rel);
+    for (root, file) in files {
+        let path = target_path(root, &file.rel);
         let Ok(meta) = tokio::fs::metadata(&path).await else { continue };
         report.sizes.insert(file.rel.to_lowercase(), meta.len());
         if file.sha256.is_some() {
@@ -641,7 +663,7 @@ pub async fn read_target(target_root: &Path, efi: &EfiPayload, recovery: Option<
     if recovery.is_some() {
         let mut count = 0;
         // A missing folder is reported by `verify_target` as missing files.
-        if let Ok(mut entries) = tokio::fs::read_dir(target_path(target_root, RECOVERY_DIR_NAME)).await {
+        if let Ok(mut entries) = tokio::fs::read_dir(target_path(recovery_root, RECOVERY_DIR_NAME)).await {
             while let Some(entry) = entries.next_entry().await? {
                 if entry.file_name().to_string_lossy().to_lowercase().ends_with(".dmg") {
                     count += 1;
@@ -683,8 +705,8 @@ pub fn parse_script_report(stdout: &str) -> TargetReport {
 /// size and SHA-256, exactly one DMG.
 pub fn verify_target(efi: &EfiPayload, recovery: Option<&RecoveryPayload>, report: &TargetReport) -> Result<(), AppError> {
     let fail = |what: String| {
-        AppError::new("VERIFY_FAILED", format!("Verification of the USB drive failed: {what}"))
-            .with_suggestion("The drive may be faulty or counterfeit. Try another USB drive.")
+        AppError::new("VERIFY_FAILED", format!("Verification of the drive failed: {what}"))
+            .with_suggestion("The drive may be faulty or counterfeit. Try another one.")
     };
     let mut files: Vec<&PayloadFile> = efi.files.iter().collect();
     if let Some(recovery) = recovery {

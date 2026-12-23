@@ -65,7 +65,7 @@ async fn scan_profile_and_system_disk_guard() {
             );
         } else {
             assert_eq!(
-                platform::disk_info(&device).await.unwrap_err().code,
+                platform::disk_info(&device, app_lib::contracts::InstallTarget::Usb).await.unwrap_err().code,
                 "DISK_NOT_FOUND"
             );
         }

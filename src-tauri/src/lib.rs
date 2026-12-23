@@ -75,6 +75,7 @@ pub fn run() {
             commands::efi::export_graphics_packages,
             // Disk
             commands::disk::list_usb_devices,
+            commands::disk::list_internal_disks,
             commands::disk::get_disk_info,
             commands::disk::check_privileges,
             commands::disk::installer_minimum_disk_bytes,

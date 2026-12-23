@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { api } from '../bridge/api';
-import { Usb } from 'lucide-react';
+import { HardDrive, Usb } from 'lucide-react';
 import { DiskList } from '../components/deploy/DiskList';
 import { FlashConfirmDialog } from '../components/deploy/FlashConfirmDialog';
 import { FlashProgressView } from '../components/deploy/FlashProgressView';
+import { PlacePanel } from '../components/deploy/PlacePanel';
 import { OfflinePanel } from '../components/deploy/OfflinePanel';
 import { RecoveryPanel } from '../components/deploy/RecoveryPanel';
 import { ErrorPanel } from '../components/feedback/ErrorPanel';
@@ -15,6 +16,7 @@ import { PageHeader, StepActions } from '../components/ui/Section';
 import { useT } from '../i18n';
 import { diskBlock } from '../lib/disk';
 import { macosLabel } from '../lib/macos';
+import { useApp } from '../stores/app';
 import { useBuild } from '../stores/build';
 import { useDeploy } from '../stores/deploy';
 import { useHardware } from '../stores/hardware';
@@ -31,6 +33,10 @@ export default function Deploy() {
   const complete = useWizard((s) => s.complete);
   const goTo = useWizard((s) => s.goTo);
 
+  const canUseInternal = useApp((s) => s.info?.hostOs === 'windows');
+  const internal = d.place === 'internal_disk';
+  const { place } = d;
+
   const target = result?.target ?? null;
   const recovery = d.includeRecovery ? target : null;
   const info = d.recoveryInfoFor === target ? d.recoveryInfo : null;
@@ -38,22 +44,22 @@ export default function Deploy() {
   const installer = useInstaller();
   const installerInfo = installer.infoFor === target ? installer.info : null;
   // The full installer starts from the recovery image.
-  const offline = d.offline && recovery !== null && installerInfo?.supported === true;
+  const offline = !internal && d.offline && recovery !== null && installerInfo?.supported === true;
   const offlineReady = !offline || installerInfo?.available === true;
   const sizePath = !isDemo && recoveryReady && offlineReady ? result?.efiPath : null;
-  const [capacity, setCapacity] = useState<{ path: string; recovery: typeof recovery; offline: boolean; bytes: number } | null>(null);
+  const [capacity, setCapacity] = useState<{ path: string; recovery: typeof recovery; offline: boolean; place: typeof place; bytes: number } | null>(null);
   useEffect(() => {
     if (!sizePath) return;
     let current = true;
-    api.installerMinimumDiskBytes(sizePath, recovery, offline).then((bytes) => {
-      if (current) setCapacity({ path: sizePath, recovery, offline, bytes });
+    api.installerMinimumDiskBytes(sizePath, recovery, offline, place).then((bytes) => {
+      if (current) setCapacity({ path: sizePath, recovery, offline, place, bytes });
     }).catch(() => {
       // Preparing the confirmation repeats the check and reports the exact error.
       if (current) setCapacity(null);
     });
     return () => { current = false; };
-  }, [sizePath, recovery, offline]);
-  const minBytes = capacity && capacity.path === sizePath && capacity.recovery === recovery && capacity.offline === offline ? capacity.bytes : 0;
+  }, [sizePath, recovery, offline, place]);
+  const minBytes = capacity && capacity.path === sizePath && capacity.recovery === recovery && capacity.offline === offline && capacity.place === place ? capacity.bytes : 0;
   const { loadPrivileges, refreshDisks, loadRecoveryInfo } = d;
   const needPrivileges = d.privileges === null && d.privilegesError === null;
   const needDisks = !d.disksLoaded && !d.disksLoading;
@@ -78,7 +84,7 @@ export default function Deploy() {
   }, [needInstallerInfo, target, loadInstallerInfo]);
 
   // Nothing plugged in yet: look again every few seconds until a drive shows up.
-  const waitingForDrive = d.disksLoaded && d.disksError === null && d.disks.length === 0;
+  const waitingForDrive = !internal && d.disksLoaded && d.disksError === null && d.disks.length === 0;
   const busy = d.flashStatus === 'running' || d.recoveryDownloading || installer.downloading !== null || d.preparing;
   useEffect(() => {
     if (!waitingForDrive || isDemo || busy) return;
@@ -107,7 +113,7 @@ export default function Deploy() {
   if (d.flashStatus !== 'idle') {
     return (
       <>
-        <PageHeader title={t('deploy.title')} subtitle={t('deploy.subtitle', { version: macosLabel(target) })} />
+        <PageHeader title={t('deploy.title')} subtitle={t(internal ? 'deploy.subtitleInternal' : 'deploy.subtitle', { version: macosLabel(target) })} />
         <FlashProgressView
           status={d.flashStatus}
           progress={d.flashProgress}
@@ -144,7 +150,7 @@ export default function Deploy() {
 
   return (
     <>
-      <PageHeader title={t('deploy.title')} subtitle={t('deploy.subtitle', { version: macosLabel(target) })} />
+      <PageHeader title={t('deploy.title')} subtitle={t(internal ? 'deploy.subtitleInternal' : 'deploy.subtitle', { version: macosLabel(target) })} />
       <div className="space-y-4">
         {isDemo && (
           <Banner tone="warning" title={t('deploy.demoTitle')}>
@@ -158,8 +164,9 @@ export default function Deploy() {
         )}
         {d.privilegesError && <ErrorPanel error={d.privilegesError} title={t('deploy.privilegesFailed')} compact />}
 
+        {canUseInternal && <PlacePanel disabled={isDemo || busy} />}
         <RecoveryPanel target={target} disabled={isDemo || busy} />
-        {recovery && <OfflinePanel target={target} disabled={isDemo || busy} />}
+        {recovery && !internal && <OfflinePanel target={target} disabled={isDemo || busy} />}
         {!isDemo && <DiskList minBytes={minBytes} disabled={busy} />}
         {d.prepareError && <ErrorPanel error={d.prepareError} title={t('deploy.prepareFailed')} compact />}
 
@@ -185,8 +192,8 @@ export default function Deploy() {
       >
         {!recoveryReady && !isDemo && <span className="text-sm text-fg-3">{t('deploy.needRecovery')}</span>}
         {recoveryReady && !offlineReady && !isDemo && <span className="text-sm text-fg-3">{t('deploy.needInstaller')}</span>}
-        <Button variant="danger" icon={<Usb />} onClick={prepare} disabled={!canWrite} loading={d.preparing}>
-          {t('deploy.write')}
+        <Button variant="danger" icon={internal ? <HardDrive /> : <Usb />} onClick={prepare} disabled={!canWrite} loading={d.preparing}>
+          {t(internal ? 'deploy.writeInternal' : 'deploy.write')}
         </Button>
       </StepActions>
 

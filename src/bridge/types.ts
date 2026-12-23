@@ -88,6 +88,7 @@ export type {
   UsbMapPort,
   UsbMapSelection,
 } from './generated/UsbMapper';
+export type { InstallTarget } from './generated/InstallTarget';
 export type { UsbPortInfo } from './generated/UsbPortInfo';
 export type { ValidationIssue } from './generated/ValidationIssue';
 export type { ValidationResult } from './generated/ValidationResult';

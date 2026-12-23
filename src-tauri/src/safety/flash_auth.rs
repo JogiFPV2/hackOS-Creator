@@ -31,7 +31,7 @@ type HmacSha256 = Hmac<Sha256>;
 pub const FLASH_CONFIRMATION_TTL: Duration = Duration::from_secs(5 * 60);
 
 /// Current token version.
-pub const FLASH_CONFIRMATION_TOKEN_VERSION: u32 = 4;
+pub const FLASH_CONFIRMATION_TOKEN_VERSION: u32 = 5;
 
 const TOKEN_PREFIX: &str = "flashconf";
 
@@ -52,6 +52,8 @@ pub struct FlashBinding {
     pub payload_state_hash: Option<String>,
     /// Identity of the verified full installer, if it is written too.
     pub installer_state_hash: Option<String>,
+    /// Layout to write ("usb", "internal_disk").
+    pub target: String,
 }
 
 /// Claims embedded in a flash confirmation token.
@@ -71,6 +73,7 @@ pub struct FlashConfirmationClaims {
     pub recovery: Option<String>,
     pub payload_state_hash: Option<String>,
     pub installer_state_hash: Option<String>,
+    pub target: String,
 }
 
 impl FlashConfirmationClaims {
@@ -78,6 +81,10 @@ impl FlashConfirmationClaims {
     pub fn check_binding(&self, current: &FlashBinding) -> Result<(), AppError> {
         if self.device != current.device {
             return Err(AppError::new("CONFIRMATION_DEVICE_MISMATCH", "The confirmation was issued for a different disk")
+                .with_suggestion("Select the disk again and confirm."));
+        }
+        if self.target != current.target {
+            return Err(AppError::new("CONFIRMATION_DEVICE_MISMATCH", "The confirmation was issued for another kind of drive")
                 .with_suggestion("Select the disk again and confirm."));
         }
         let comparison = compare_fingerprints(&self.disk_fingerprint, &current.disk_fingerprint);
@@ -161,6 +168,7 @@ impl FlashSecurityContext {
             recovery: binding.recovery.clone(),
             payload_state_hash: binding.payload_state_hash.clone(),
             installer_state_hash: binding.installer_state_hash.clone(),
+            target: binding.target.clone(),
         };
         let token = sign_claims(&self.secret, &claims)?;
         let mut issued = self.issued.lock().map_err(|_| poisoned())?;
@@ -277,6 +285,7 @@ mod tests {
             recovery: Some("26".into()),
             payload_state_hash: Some("bb".repeat(32)),
             installer_state_hash: None,
+            target: "usb".into(),
         }
     }
 

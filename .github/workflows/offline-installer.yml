@@ -1,6 +1,6 @@
 name: Offline installer
 
-# Writes the two-volume layout to a virtual disk, checks Apple's catalog and
+# Writes the USB, offline and internal-disk layouts to virtual disks, checks Apple's catalog and
 # runs the Terminal script on macOS with a small stand-in package.
 on:
   push:
@@ -30,8 +30,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-      - name: Write a virtual disk
-        run: cargo test --locked --lib layouts_on_a_virtual_disk -- --ignored --nocapture
+      - name: Write virtual disks
+        run: cargo test --locked --lib on_a_virtual_disk -- --ignored --nocapture --test-threads 1
       - name: Read Apple's catalog and the start of a package
         if: always()
         run: cargo test --locked --test apple_installer -- --ignored --nocapture
@@ -43,3 +43,5 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: bash src-tauri/tests/host_smoke/offline-script.sh
+      - name: Add the macOS partition to a prepared internal disk
+        run: bash src-tauri/tests/host_smoke/internal-disk.sh

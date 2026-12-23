@@ -25,15 +25,15 @@ export function RecoveryPanel({ target, disabled }: { target: MacOsVersion; disa
   const taskId = d.recoveryTaskId ?? task?.taskId ?? null;
 
   return (
-    <Section title={t('recovery.title', { version: macosLabel(target) })} description={t('recovery.hint')}>
+    <Section title={t('recovery.title', { version: macosLabel(target) })} description={t(d.place === 'usb' ? 'recovery.hint' : 'recovery.hintInternal')}>
       <div className="space-y-3">
-        <Toggle
+        {d.place === 'usb' && <Toggle
           checked={d.includeRecovery}
           onChange={d.setIncludeRecovery}
           label={t('recovery.include')}
           description={d.includeRecovery ? t('recovery.includeHint') : t('recovery.efiOnlyHint')}
           disabled={disabled || downloading}
-        />
+        />}
 
         {d.includeRecovery && (
           <>

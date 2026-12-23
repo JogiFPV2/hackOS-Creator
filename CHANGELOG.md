@@ -11,6 +11,7 @@ whose own changelog follows below.
 - The exported graphics package contains NullMoth driver 3.4.1.
 - Installation without internet (macOS 11 and later, written on Windows): the full installer from Apple's software catalog goes to a second, ExFAT volume of the USB drive, with a script that starts it from the Terminal of macOS Recovery.
 - USB port mapper on Windows: the app shows which port reacts while a device is moved from socket to socket and puts the finished UTBMap into the EFI.
+- Separate internal disk (Windows): the app can write an EFI (512 MB) and a Recovery (10 GB) partition to an internal disk and leave the rest free for macOS. Disks with Windows, Linux, macOS, boot files, BitLocker or unreadable contents are blocked, and both model and size must be typed.
 - Test profile for the Acer Nitro N50-640 (Core i5-12400F, B660, RTX 3060).
 
 # OpCore-OneClick

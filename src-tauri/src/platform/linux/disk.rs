@@ -92,7 +92,7 @@ pub async fn flash(job: &FlashJob, progress: FlashProgressFn<'_>, cancel: &Cance
     };
 
     report(FlashPhase::Prepare, 0.0, "Checking the USB drive");
-    let disk = crate::platform::disk_info(&device).await?;
+    let disk = crate::platform::disk_info(&device, job.target).await?;
     if disks::is_blocked(&disk) {
         return Err(AppError::new("DISK_BLOCKED", disk.blocked_reason.clone().unwrap_or_else(|| "This disk cannot be erased".into())));
     }

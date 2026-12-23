@@ -78,7 +78,7 @@ describe('api wrappers', () => {
     invokeMock.mockResolvedValue(null);
     const p = profile();
     await api.checkCompatibility(p, '15');
-    await api.flashUsb('/dev/sdb', '/efi', 'tok', null, false);
+    await api.flashUsb('/dev/sdb', '/efi', 'tok', null, false, 'usb');
     await api.exportEfi('/efi', '/dest');
     await api.exportGraphicsPackages('whatever_xe', '/target');
     await api.taskCancel('t1');
@@ -86,7 +86,7 @@ describe('api wrappers', () => {
     await api.logGetTail();
     expect(invokeMock.mock.calls).toEqual([
       ['check_compatibility', { profile: p, target: '15' }],
-      ['flash_usb', { device: '/dev/sdb', efiPath: '/efi', token: 'tok', recovery: null, offline: false }],
+      ['flash_usb', { device: '/dev/sdb', efiPath: '/efi', token: 'tok', recovery: null, offline: false, target: 'usb' }],
       ['export_efi', { efiPath: '/efi', destination: '/dest' }],
       ['export_graphics_packages', { driver: 'whatever_xe', destination: '/target' }],
       ['task_cancel', { taskId: 't1' }],

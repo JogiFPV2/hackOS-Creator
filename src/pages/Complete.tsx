@@ -34,16 +34,19 @@ export default function Complete() {
   const isDemo = useHardware((s) => s.isDemo);
   const flashed = useDeploy((s) => s.flashed);
   const offline = useDeploy((s) => s.flashedOffline);
+  const internal = useDeploy((s) => s.flashed && s.flashedPlace === 'internal_disk');
   const openTroubleshoot = useApp((s) => s.openTroubleshoot);
 
   const target = result?.target ?? null;
-  const steps = guideFor(POST_INSTALL[lang], { ...buildGuideContext(result), offline });
+  // The EFI is on the internal disk already; the title comes from planner/notes.rs.
+  const notes = (result?.plan.postInstall ?? []).filter((n) => !internal || n.title !== 'Copy the EFI to the internal drive');
+  const steps = guideFor(POST_INSTALL[lang], { ...buildGuideContext(result), offline, internal });
 
   return (
     <div className="space-y-5">
       <div className="flex flex-col items-center pt-4 text-center">
         <CheckCircle2 size={40} className="text-ok" aria-hidden />
-        <h1 className="mt-3 text-xl font-semibold text-fg">{flashed ? t('complete.titleUsb') : t('complete.titleEfi')}</h1>
+        <h1 className="mt-3 text-xl font-semibold text-fg">{internal ? t('complete.titleInternal') : flashed ? t('complete.titleUsb') : t('complete.titleEfi')}</h1>
         <p className="mt-1 max-w-md text-base text-fg-3">
           {target ? t('complete.subtitle', { version: macosLabel(target) }) : t('complete.subtitleNoBuild')}
         </p>
@@ -52,9 +55,9 @@ export default function Complete() {
       {isDemo && <Banner tone="warning">{t('complete.demo')}</Banner>}
       {!flashed && !isDemo && result && <Banner tone="info">{t('complete.notFlashed')}</Banner>}
 
-      {result && result.plan.postInstall.length > 0 && (
+      {notes.length > 0 && (
         <Section title={t('complete.forThisBuild')}>
-          <NotesList notes={result.plan.postInstall} />
+          <NotesList notes={notes} />
         </Section>
       )}
 

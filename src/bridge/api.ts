@@ -20,6 +20,7 @@ import type {
   ScanResult,
   TaskUpdate,
   UpdateInfo,
+  InstallTarget,
   UsbLiveController,
   UsbMapInfo,
   UsbMapSelection,
@@ -71,14 +72,15 @@ export const api = {
 
   // Disks
   listUsbDevices: () => call<DiskInfo[]>('list_usb_devices'),
+  listInternalDisks: () => call<DiskInfo[]>('list_internal_disks'),
   getDiskInfo: (device: string) => call<DiskInfo>('get_disk_info', { device }),
   checkPrivileges: () => call<PrivilegeStatus>('check_privileges'),
-  installerMinimumDiskBytes: (efiPath: string, recovery: MacOsVersion | null, offline: boolean) =>
-    call<number>('installer_minimum_disk_bytes', { efiPath, recovery, offline }),
-  flashPrepareConfirmation: (device: string, efiPath: string, recovery: MacOsVersion | null, offline: boolean) =>
-    call<FlashConfirmation>('flash_prepare_confirmation', { device, efiPath, recovery, offline }),
-  flashUsb: (device: string, efiPath: string, token: string, recovery: MacOsVersion | null, offline: boolean) =>
-    call<void>('flash_usb', { device, efiPath, token, recovery, offline }),
+  installerMinimumDiskBytes: (efiPath: string, recovery: MacOsVersion | null, offline: boolean, target: InstallTarget) =>
+    call<number>('installer_minimum_disk_bytes', { efiPath, recovery, offline, target }),
+  flashPrepareConfirmation: (device: string, efiPath: string, recovery: MacOsVersion | null, offline: boolean, target: InstallTarget) =>
+    call<FlashConfirmation>('flash_prepare_confirmation', { device, efiPath, recovery, offline, target }),
+  flashUsb: (device: string, efiPath: string, token: string, recovery: MacOsVersion | null, offline: boolean, target: InstallTarget) =>
+    call<void>('flash_usb', { device, efiPath, token, recovery, offline, target }),
 
   // Firmware
   probeFirmware: () => call<FirmwareReport>('probe_firmware'),
