@@ -559,7 +559,8 @@ mod tests {
                 ))
                 .await;
                 assert_eq!(volume.trim(), "HACKOS exFAT");
-                let partition = find_partition(number, 2).await.unwrap();
+                // The EFI partition has its own type by now: RECOVERY is 0, HACKOS 1.
+                let partition = find_partition(number, 1).await.unwrap();
                 let root = find_volume_root(number, partition).await.unwrap();
                 assert!(root.join(INSTALLER_PACKAGE).is_file() && root.join(INSTALLER_SCRIPT_NAME).is_file());
             }
