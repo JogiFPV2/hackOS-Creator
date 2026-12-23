@@ -177,6 +177,53 @@ pub fn decode_connection_v2(buf: &[u8]) -> Option<u32> {
     u32_at(buf, 8)
 }
 
+/// Size of `USB_NODE_CONNECTION_INFORMATION_EX` (packed) without its pipe list.
+pub const CONNECTION_EX_LEN: usize = 35;
+const DEVICE_CONNECTED: u32 = 1;
+
+/// Input buffer for IOCTL_USB_GET_NODE_CONNECTION_INFORMATION_EX, with room
+/// for the 30 pipes a device can have.
+pub fn connection_request(port: u32) -> Vec<u8> {
+    let mut buf = vec![0u8; CONNECTION_EX_LEN + 30 * 11];
+    buf[..4].copy_from_slice(&port.to_le_bytes());
+    buf
+}
+
+/// What is plugged into a port.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Connection {
+    pub connected: bool,
+    pub device_id: Option<String>,
+    pub is_hub: bool,
+}
+
+/// `USB_NODE_CONNECTION_INFORMATION_EX`: the device descriptor starts at
+/// byte 4, DeviceIsHub is byte 24 and ConnectionStatus starts at byte 31. A
+/// device that failed to enumerate still proves that the port is wired.
+pub fn decode_connection(buf: &[u8]) -> Option<Connection> {
+    let status = u32_at(buf, 31)?;
+    if status == 0 {
+        return Some(Connection::default());
+    }
+    let ids = (u16_at(buf, 12)?, u16_at(buf, 14)?);
+    let known = status == DEVICE_CONNECTED && ids.0 != 0;
+    Some(Connection {
+        connected: true,
+        device_id: known.then(|| format!("{:04x}:{:04x}", ids.0, ids.1)),
+        is_hub: known && *buf.get(24)? != 0,
+    })
+}
+
+/// Vendor and device id from `PCI\VEN_8086&DEV_7AE0&SUBSYS_…`.
+pub fn pci_ids(instance_id: &str) -> Option<(String, String)> {
+    let upper = instance_id.to_ascii_uppercase();
+    let rest = upper.strip_prefix(r"PCI\VEN_")?;
+    let (vendor, rest) = rest.split_once("&DEV_")?;
+    let device = rest.get(..4)?;
+    let valid = |s: &str| s.len() == 4 && s.bytes().all(|c| c.is_ascii_hexdigit());
+    (valid(vendor) && valid(device)).then(|| (vendor.to_ascii_lowercase(), device.to_ascii_lowercase()))
+}
+
 const PORT_USER_CONNECTABLE: u32 = 1 << 0;
 const PORT_TYPE_C: u32 = 1 << 3;
 const PROTOCOL_USB300: u32 = 1 << 2;
@@ -365,5 +412,36 @@ mod tests {
             ),
             (None, None, "usb2")
         );
+    }
+
+    #[test]
+    fn port_connections() {
+        let mut buf = connection_request(3);
+        assert_eq!(&buf[..4], &3u32.to_le_bytes());
+        assert_eq!(decode_connection(&buf), Some(Connection::default()));
+        buf[12..14].copy_from_slice(&0x0951u16.to_le_bytes());
+        buf[14..16].copy_from_slice(&0x1666u16.to_le_bytes());
+        buf[24] = 1;
+        buf[31..35].copy_from_slice(&1u32.to_le_bytes());
+        assert_eq!(
+            decode_connection(&buf),
+            Some(Connection { connected: true, device_id: Some("0951:1666".into()), is_hub: true })
+        );
+        // DeviceFailedEnumeration: the port works, the ids are not reliable.
+        buf[31] = 2;
+        assert_eq!(
+            decode_connection(&buf),
+            Some(Connection { connected: true, device_id: None, is_hub: false })
+        );
+        assert_eq!(decode_connection(&buf[..20]), None);
+    }
+
+    #[test]
+    fn pci_ids_from_instance_id() {
+        assert_eq!(
+            pci_ids(r"PCI\VEN_8086&DEV_7AE0&SUBSYS_15731025&REV_11\3&11583659&0&A0"),
+            Some(("8086".into(), "7ae0".into()))
+        );
+        assert_eq!(pci_ids(r"ACPI\PNP0D10\0"), None);
     }
 }

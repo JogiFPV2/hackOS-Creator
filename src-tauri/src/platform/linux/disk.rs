@@ -75,12 +75,16 @@ fn phase_message(phase: FlashPhase) -> &'static str {
         FlashPhase::Format => "Formatting FAT32",
         FlashPhase::CopyEfi => "Copying EFI folder",
         FlashPhase::CopyRecovery => "Copying macOS recovery",
+        FlashPhase::CopyInstaller => "Copying the full macOS installer",
         FlashPhase::Verify => "Verifying the USB drive",
         FlashPhase::Complete => "The USB drive is ready",
     }
 }
 
 pub async fn flash(job: &FlashJob, progress: FlashProgressFn<'_>, cancel: &CancellationToken) -> Result<(), AppError> {
+    if job.installer_source.is_some() {
+        return Err(AppError::new("UNSUPPORTED_PLATFORM", "The offline installer can only be written on Windows"));
+    }
     let device = validate_linux_disk(&job.device)?.to_string();
     let with_recovery = job.recovery_source.is_some();
     let report = |phase: FlashPhase, fraction: f64, message: &str| {
@@ -88,7 +92,7 @@ pub async fn flash(job: &FlashJob, progress: FlashProgressFn<'_>, cancel: &Cance
     };
 
     report(FlashPhase::Prepare, 0.0, "Checking the USB drive");
-    let disk = crate::platform::disk_info(&device).await?;
+    let disk = crate::platform::disk_info(&device, job.target).await?;
     if disks::is_blocked(&disk) {
         return Err(AppError::new("DISK_BLOCKED", disk.blocked_reason.clone().unwrap_or_else(|| "This disk cannot be erased".into())));
     }
@@ -99,7 +103,7 @@ pub async fn flash(job: &FlashJob, progress: FlashProgressFn<'_>, cancel: &Cance
     check_disk_capacity(disk.size_bytes, needed)?;
     if process::elevation_method().is_none() {
         return Err(AppError::new("ELEVATION_UNAVAILABLE", "Writing the USB drive needs root rights, but neither pkexec nor sudo is available")
-            .with_suggestion("Install polkit (pkexec) and run OpCore-OneClick from a desktop session."));
+            .with_suggestion("Install polkit (pkexec) and run hackOS Creator from a desktop session."));
     }
 
     let scratch = ElevatedScratch::new()?;

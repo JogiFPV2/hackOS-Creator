@@ -1,6 +1,8 @@
 import { open } from '@tauri-apps/plugin-shell';
 
-export const REPO_URL = 'https://github.com/redpersongpt/OpCore-OneClick';
+export const REPO_URL = 'https://github.com/JogiFPV2/hackOS-Creator';
+/** The project this app is based on. */
+export const UPSTREAM_URL = 'https://github.com/redpersongpt/OpCore-OneClick';
 export const RELEASES_URL = `${REPO_URL}/releases/latest`;
 
 /** Open a URL in the system browser. Only http(s) links are allowed. */

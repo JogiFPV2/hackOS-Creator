@@ -81,9 +81,9 @@ pub fn graphics_packages(driver: super::gpu_db::ExternalDriver) -> &'static [Pin
     match driver {
         ExternalDriver::Radeonized => &[RADEONIZED],
         ExternalDriver::NvidiaMetal => &[Pin {
-            version: "3.1",
-            url: gh_release!("nullmoth/nvidia-macos-driver", "v3.1", "nullmoth-nvidia-3.1.tar.gz"),
-            sha256: "e59b3183c53c9946fd123613bb06536a4a5c587120cb5383e62db6f1f672e4a1",
+            version: "3.4.1",
+            url: gh_release!("nullmoth/nvidia-macos-driver", "v3.4.1", "nullmoth-nvidia-3.4.1.tar.gz"),
+            sha256: "10919508bb2e3927e638f90b7b9e95af4aff96107fbd0821dea4c68866d55e2e",
         }],
         ExternalDriver::WhateverXe => &[
             Pin {

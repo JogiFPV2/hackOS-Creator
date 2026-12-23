@@ -1023,6 +1023,20 @@ fn root_patch_support(ctx: &PlanContext, display: &DisplayPlan, plan: &mut Build
             boot_arg(plan, "-amfipassbeta");
         }
     }
+    // Off in the installer; the second config for the installed driver turns it
+    // on (`domain::nvidia_profile`).
+    if plan.external_graphics == Some(crate::domain::gpu_db::ExternalDriver::NvidiaMetal)
+        && !plan.kexts.iter().any(|k| k.catalog_id == AMFIPASS_ID)
+    {
+        let mut amfipass = kext(
+            AMFIPASS_ID,
+            "AMFIPass.kext",
+            "Needed once the NVIDIA Metal driver is installed; off in the installer.".to_string(),
+        )
+        .min(DARWIN_11);
+        amfipass.enabled = false;
+        push(plan, amfipass);
+    }
     if rp.needs_ipc_control_port_options(ctx.target) {
         boot_arg(plan, "ipc_control_port_options=0");
     }

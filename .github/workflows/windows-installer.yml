@@ -1,0 +1,70 @@
+name: Windows installer
+
+# Builds the unsigned Windows installer for testing. Releases use release.yml.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-installer-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build and install
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npx tauri build --bundles nsis
+
+      # Install silently, start the app, and check that it stays open.
+      - name: Install and start
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe
+          if (@($setup).Count -ne 1) { throw "Expected one installer, found $(@($setup).Count)" }
+          $p = Start-Process $setup.FullName -ArgumentList '/S', '/AllUsers' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "The installer returned $($p.ExitCode)" }
+          $entry = Get-ItemProperty HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*, HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue |
+            Where-Object DisplayName -like 'hackOS Creator*' | Select-Object -First 1
+          if (-not $entry) { throw 'hackOS Creator is not registered as installed' }
+          $dir = $entry.InstallLocation.Trim('"')
+          $exe = Join-Path $dir 'hackos-creator.exe'
+          if (-not (Test-Path $exe)) { Get-ChildItem $dir; throw "$exe is missing" }
+          $app = Start-Process $exe -PassThru
+          Start-Sleep -Seconds 15
+          $app.Refresh()
+          if ($app.HasExited) { throw "The app closed by itself with exit code $($app.ExitCode)" }
+          Write-Host "Running: '$($app.MainWindowTitle)' from $exe"
+          Stop-Process -Id $app.Id
+          Get-FileHash $setup.FullName -Algorithm SHA256 | Format-List
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hackOS-Creator-Windows
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error

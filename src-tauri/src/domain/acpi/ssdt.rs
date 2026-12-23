@@ -659,7 +659,7 @@ impl Build {
 
     fn finish(self) -> GeneratedSsdt {
         let mut comment = self.summary.join("\n");
-        comment.push_str("\nBuilt from this machine's ACPI tables by OpCore-OneClick.");
+        comment.push_str("\nBuilt from this machine's ACPI tables by hackOS Creator.");
         if !self.patches.is_empty() {
             comment.push_str("\n\nRequires these ACPI patches (config.plist ACPI > Patch):");
             for p in &self.patches {

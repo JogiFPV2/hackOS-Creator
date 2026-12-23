@@ -5,6 +5,7 @@ import type {
   DiskInfo,
   FlashConfirmation,
   FlashProgress,
+  InstallTarget,
   MacOsVersion,
   PrivilegeStatus,
   RecoveryCacheInfo,
@@ -20,6 +21,8 @@ interface DeployState {
   privileges: PrivilegeStatus | null;
   privilegesError: AppError | null;
 
+  /** A USB drive, or a separate internal disk with EFI and Recovery partitions. */
+  place: InstallTarget;
   disks: DiskInfo[];
   disksLoaded: boolean;
   disksLoading: boolean;
@@ -27,6 +30,8 @@ interface DeployState {
   selected: string | null;
 
   includeRecovery: boolean;
+  /** Also write the full installer, to install without internet. */
+  offline: boolean;
   recoveryInfo: RecoveryCacheInfo | null;
   recoveryInfoFor: MacOsVersion | null;
   recoveryInfoError: AppError | null;
@@ -48,16 +53,22 @@ interface DeployState {
   flashError: AppError | null;
   /** The USB drive holds the current EFI (written successfully and not invalidated since). */
   flashed: boolean;
+  /** That drive also holds the full installer. */
+  flashedOffline: boolean;
+  /** What kind of drive that was. */
+  flashedPlace: InstallTarget;
 
   loadPrivileges: () => Promise<void>;
   refreshDisks: () => Promise<void>;
+  setPlace: (place: InstallTarget) => void;
   select: (device: string | null) => void;
   setIncludeRecovery: (value: boolean) => void;
+  setOffline: (value: boolean) => void;
   loadRecoveryInfo: (version: MacOsVersion) => Promise<void>;
   downloadRecovery: (version: MacOsVersion) => Promise<void>;
   cancelRecovery: () => Promise<void>;
   onRecoveryProgress: (progress: RecoveryProgress) => void;
-  prepare: (efiPath: string, recovery: MacOsVersion | null) => Promise<FlashConfirmation | null>;
+  prepare: (efiPath: string, recovery: MacOsVersion | null, offline: boolean) => Promise<FlashConfirmation | null>;
   dismissConfirmation: () => void;
   /** Spend the confirmation token; the recovery choice is the one the token was issued for. */
   flash: (efiPath: string) => Promise<boolean>;
@@ -89,6 +100,8 @@ const flashInitial = {
   flashPhases: [],
   flashError: null,
   flashed: false,
+  flashedOffline: false,
+  flashedPlace: 'usb' as InstallTarget,
 };
 
 const recoveryInitial = {
@@ -105,12 +118,14 @@ const recoveryInitial = {
 export const useDeploy = create<DeployState>((set, get) => ({
   privileges: null,
   privilegesError: null,
+  place: 'usb',
   disks: [],
   disksLoaded: false,
   disksLoading: false,
   disksError: null,
   selected: null,
   includeRecovery: true,
+  offline: false,
   ...recoveryInitial,
   ...flashInitial,
 
@@ -127,7 +142,7 @@ export const useDeploy = create<DeployState>((set, get) => ({
     const ticket = ++diskSequence;
     set({ disksLoading: true, disksError: null });
     try {
-      const disks = await api.listUsbDevices();
+      const disks = get().place === 'usb' ? await api.listUsbDevices() : await api.listInternalDisks();
       if (ticket !== diskSequence) return;
       const selected = get().selected;
       const disk = disks.find((d) => d.devicePath === selected);
@@ -147,9 +162,28 @@ export const useDeploy = create<DeployState>((set, get) => ({
     }
   },
 
+  setPlace: (place) => {
+    if (place === get().place || get().flashStatus === 'running') return;
+    // A listing of the other kind that is still running must not land here.
+    diskSequence += 1;
+    set({
+      place,
+      disks: [],
+      disksLoaded: false,
+      disksLoading: false,
+      disksError: null,
+      selected: null,
+      // An internal disk starts from its Recovery partition; it is not optional there.
+      ...(place === 'internal_disk' ? { includeRecovery: true } : {}),
+      ...invalidateConfirmation(),
+    });
+  },
+
   select: (device) => set({ selected: device, ...invalidateConfirmation() }),
 
   setIncludeRecovery: (value) => set({ includeRecovery: value, ...invalidateConfirmation() }),
+
+  setOffline: (value) => set({ offline: value, ...invalidateConfirmation() }),
 
   loadRecoveryInfo: async (version) => {
     const ticket = ++cacheSequence;
@@ -197,13 +231,13 @@ export const useDeploy = create<DeployState>((set, get) => ({
     set({ recoveryProgress: progress, recoveryTaskId: progress.taskId });
   },
 
-  prepare: async (efiPath, recovery) => {
+  prepare: async (efiPath, recovery, offline) => {
     const device = get().selected;
     if (!device || get().preparing) return null;
     const ticket = ++prepareSequence;
     set({ preparing: true, prepareError: null, confirmation: null });
     try {
-      const confirmation = await api.flashPrepareConfirmation(device, efiPath, recovery);
+      const confirmation = await api.flashPrepareConfirmation(device, efiPath, recovery, offline, get().place);
       if (ticket !== prepareSequence) return null;
       set({ confirmation, preparing: false });
       return confirmation;
@@ -227,11 +261,12 @@ export const useDeploy = create<DeployState>((set, get) => ({
       confirmation: null,
       // Whatever the drive held before is being erased.
       flashed: false,
+      flashedOffline: false,
     });
     useWizard.getState().lock('flash');
     try {
-      await api.flashUsb(confirmation.device, efiPath, confirmation.token, confirmation.recovery);
-      set({ flashStatus: 'done', flashed: true });
+      await api.flashUsb(confirmation.device, efiPath, confirmation.token, confirmation.recovery, confirmation.offline, confirmation.target);
+      set({ flashStatus: 'done', flashed: true, flashedOffline: confirmation.offline, flashedPlace: confirmation.target });
       return true;
     } catch (err) {
       set({ flashStatus: 'failed', flashError: toAppError(err) });
@@ -279,12 +314,14 @@ export const useDeploy = create<DeployState>((set, get) => ({
     set({
       privileges: null,
       privilegesError: null,
+      place: 'usb',
       disks: [],
       disksLoaded: false,
       disksLoading: false,
       disksError: null,
       selected: null,
       includeRecovery: true,
+      offline: false,
       ...recoveryInitial,
       ...flashInitial,
       ...invalidateConfirmation(),

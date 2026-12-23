@@ -23,7 +23,7 @@ const heading = new RegExp(`^## \\[?v?${escaped}\\]?(?:\\s|$)`);
 const lines = readFileSync(join(root, 'CHANGELOG.md'), 'utf8').split(/\r?\n/);
 const start = lines.findIndex((line) => heading.test(line));
 
-const repo = process.env.GITHUB_REPOSITORY ?? 'redpersongpt/OpCore-OneClick';
+const repo = process.env.GITHUB_REPOSITORY ?? 'JogiFPV2/hackOS-Creator';
 const footer = [
   '',
   '---',

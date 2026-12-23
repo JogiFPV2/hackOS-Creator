@@ -237,7 +237,7 @@ pub fn build_disk(info: &DiskInfoPlist, partitions: &[ListPartition], mounts: &[
         }
     }
     if host.guarded_paths.iter().any(|p| mounts.iter().any(|m| m != "/" && path_is_under(p, m))) {
-        verdict.system("OpCore-OneClick runs from or stores its data on this disk");
+        verdict.system("hackOS Creator runs from or stores its data on this disk");
     }
     if info.internal.unwrap_or(false) {
         verdict.block("Internal disk");
@@ -386,7 +386,7 @@ mod tests {
     #[test]
     fn usb_stick_is_selectable() {
         let list = parse_list(EXTERNAL.as_bytes()).unwrap();
-        let host = MacHost { boot_disks: vec!["disk0".into()], guarded_paths: vec![PathBuf::from("/Applications/OpCore-OneClick.app")] };
+        let host = MacHost { boot_disks: vec!["disk0".into()], guarded_paths: vec![PathBuf::from("/Applications/hackOS Creator.app")] };
         let disk = build_disk(&info("disk4", "SanDisk Ultra", 30_752_000_000, false), &list.entries[0].partitions, &["/Volumes/STICK".into()], &host).unwrap();
         assert_eq!(disk.device_path, "/dev/disk4");
         assert_eq!(disk.transport.as_deref(), Some("usb"));
@@ -413,7 +413,7 @@ mod tests {
 
     #[test]
     fn app_volume_internal_and_read_only() {
-        let host = MacHost { boot_disks: vec![], guarded_paths: vec![PathBuf::from("/Volumes/Work/OpCore-OneClick.app/Contents/MacOS/app")] };
+        let host = MacHost { boot_disks: vec![], guarded_paths: vec![PathBuf::from("/Volumes/Work/hackOS Creator.app/Contents/MacOS/app")] };
         let disk = build_disk(&info("disk6", "T7", 500_107_862_016, false), &[], &["/Volumes/Work".into()], &host).unwrap();
         assert!(disk.is_system_disk);
 

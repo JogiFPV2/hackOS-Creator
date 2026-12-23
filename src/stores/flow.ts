@@ -14,6 +14,7 @@ import { useCompat } from './compat';
 import { useDeploy } from './deploy';
 import { useFirmware } from './firmware';
 import { useHardware } from './hardware';
+import { useInstaller } from './installer';
 import { useTasks } from './tasks';
 import { useWizard, type Step } from './wizard';
 
@@ -37,6 +38,7 @@ export function invalidate(scope: InvalidationScope, from?: Step): void {
       // Ticks on the BIOS checklist were made for the previous machine.
       useFirmware.setState({ checked: {} });
       useDeploy.getState().clear();
+      useInstaller.getState().reset();
       break;
     case 'profile':
       wizard.invalidateFrom(from ?? 'compatibility');
@@ -147,6 +149,7 @@ export function afterCacheCleared(): void {
   useBuild.getState().setPreviousEfiPath(null);
   useDeploy.getState().resetFlash();
   useDeploy.getState().resetRecovery();
+  useInstaller.getState().reset();
   useWizard.getState().invalidateFrom('build');
 }
 
@@ -156,6 +159,7 @@ export function resetAll(): void {
   useFirmware.getState().clear();
   useBuild.getState().clear();
   useDeploy.getState().clear();
+  useInstaller.getState().reset();
   useTasks.getState().clear();
   useWizard.getState().reset();
 }

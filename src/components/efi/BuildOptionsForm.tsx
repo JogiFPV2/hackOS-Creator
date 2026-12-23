@@ -1,4 +1,4 @@
-import type { CompatibilityReport, IntelWifiStrategy, MacOsVersion, PickerStyle, PlatformIdentity, SmbiosPlan } from '../../bridge/types';
+import type { CompatibilityReport, IntelWifiStrategy, MacOsVersion, MemoryFix, PickerStyle, PlatformIdentity, SmbiosPlan } from '../../bridge/types';
 import { UsbMapPicker } from './UsbMapPicker';
 import { useT } from '../../i18n';
 import { sortedVersions } from '../../lib/compat';
@@ -9,6 +9,7 @@ import { useCompat } from '../../stores/compat';
 import type { OptionsDraft } from '../../stores/build';
 import { Field, ParsedInput, Select, TextInput, Toggle, type SelectOption } from '../ui/Field';
 
+const MEMORY_FIXES: readonly MemoryFix[] = ['auto', 'virtual_map', 'mmio', 'virtual_map_mmio', 'no_mat'];
 const WIFI: readonly IntelWifiStrategy[] = ['auto', 'itlwm', 'airport_itlwm', 'none'];
 const PICKERS: readonly PickerStyle[] = ['graphical', 'text'];
 
@@ -122,6 +123,17 @@ export function BuildOptionsForm({
             )}
           </Field>
         )}
+        <Field label={t('build.memoryFix')} hint={t('build.memoryFixHint')} className="col-span-2">
+          {(id) => (
+            <Select<MemoryFix>
+              id={id}
+              value={draft.memoryFix}
+              options={MEMORY_FIXES.map((f) => ({ value: f, label: t(`enum.memoryFix.${f}`) }))}
+              disabled={disabled}
+              onChange={(memoryFix) => onChange({ memoryFix })}
+            />
+          )}
+        </Field>
         <Field label={t('build.bootArgs')} hint={t('build.bootArgsHint')} className="col-span-2">
           {(id) => (
             <TextInput

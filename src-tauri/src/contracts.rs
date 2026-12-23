@@ -467,6 +467,31 @@ pub struct FlashConfirmation {
     pub efi_hash: String,
     /// Recovery image that will be written next to the EFI, if any.
     pub recovery: Option<MacOsVersion>,
+    /// The full installer of the same release is written to a second volume.
+    pub offline: bool,
+    pub target: InstallTarget,
+}
+
+/// Where the installer goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum InstallTarget {
+    /// A USB drive or memory card that starts the installation.
+    #[default]
+    Usb,
+    /// A separate internal disk: EFI and Recovery partitions, the rest stays
+    /// free for macOS.
+    InternalDisk,
+}
+
+impl InstallTarget {
+    pub fn id(self) -> &'static str {
+        match self {
+            InstallTarget::Usb => "usb",
+            InstallTarget::InternalDisk => "internal_disk",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -560,7 +585,24 @@ pub struct RecoveryCacheInfo {
     pub verified: bool,
 }
 
-/// Payload of the `recovery:progress` event.
+/// The full macOS installer kept for offline installation.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct InstallerCacheInfo {
+    /// This app can write an offline installer of this release here.
+    pub supported: bool,
+    /// Downloaded and verified.
+    pub available: bool,
+    pub version: MacOsVersion,
+    /// "15.7.3"
+    pub product_version: Option<String>,
+    pub build: Option<String>,
+    /// Size of the package, or of a partial download.
+    pub size_bytes: Option<u64>,
+}
+
+/// Payload of the `recovery:progress` and `installer:progress` events.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]

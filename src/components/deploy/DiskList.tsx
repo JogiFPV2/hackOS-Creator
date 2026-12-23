@@ -2,6 +2,7 @@ import { HardDrive, RefreshCw } from 'lucide-react';
 import type { DiskInfo } from '../../bridge/types';
 import { useT, type Translate } from '../../i18n';
 import { diskBlock, diskTitle, type DiskBlock } from '../../lib/disk';
+import { blockReason } from '../../lib/diskReason';
 import { formatBytes } from '../../lib/format';
 import { toNum } from '../../lib/num';
 import { ErrorPanel } from '../feedback/ErrorPanel';
@@ -17,7 +18,7 @@ function blockText(t: Translate, block: DiskBlock): string {
     case 'system':
       return t('disk.blockedSystem');
     case 'backend':
-      return block.reason;
+      return blockReason(t, block.reason);
     case 'too_small':
       return t('disk.blockedSmall', { size: formatBytes(block.minBytes) });
   }
@@ -26,6 +27,7 @@ function blockText(t: Translate, block: DiskBlock): string {
 export function DiskList({ minBytes, disabled }: { minBytes: number; disabled: boolean }) {
   const t = useT();
   const disks = useDeploy((s) => s.disks);
+  const internal = useDeploy((s) => s.place === 'internal_disk');
   const loading = useDeploy((s) => s.disksLoading);
   const loaded = useDeploy((s) => s.disksLoaded);
   const error = useDeploy((s) => s.disksError);
@@ -36,7 +38,7 @@ export function DiskList({ minBytes, disabled }: { minBytes: number; disabled: b
   return (
     <Section
       title={t('disk.title')}
-      description={t('disk.hint')}
+      description={t(internal ? 'disk.hintInternal' : 'disk.hint')}
       actions={
         <Button size="sm" variant="ghost" icon={<RefreshCw />} onClick={() => void refresh()} loading={loading} disabled={disabled}>
           {t('disk.refresh')}
@@ -53,7 +55,7 @@ export function DiskList({ minBytes, disabled }: { minBytes: number; disabled: b
           <Spinner size={14} /> {t('disk.loading')}
         </div>
       ) : disks.length === 0 ? (
-        <EmptyState icon={<HardDrive size={20} />} title={t('disk.none')} description={t('disk.noneHint')} />
+        <EmptyState icon={<HardDrive size={20} />} title={t(internal ? 'disk.noneInternal' : 'disk.none')} description={t(internal ? 'disk.noneInternalHint' : 'disk.noneHint')} />
       ) : (
         <ul role="radiogroup" aria-label={t('disk.title')} className="divide-y divide-line">
           {disks.map((disk) => (

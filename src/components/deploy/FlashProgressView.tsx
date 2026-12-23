@@ -15,17 +15,20 @@ export function FlashProgressView({
   phases,
   error,
   withRecovery,
+  offline,
 }: {
   status: FlashStatus;
   progress: FlashProgress | null;
   phases: readonly string[];
   error: AppError | null;
   withRecovery: boolean;
+  offline: boolean;
 }) {
   const t = useT();
-  const milestones = flashMilestones(withRecovery);
+  const milestones = flashMilestones(withRecovery, offline);
   const states = milestoneStates(milestones, phases, status);
   const value = status === 'done' ? 1 : progress?.progress ?? null;
+  const phase = progress ? flashPhaseLabel(progress.phase) : null;
   const percent = formatPercent(value);
 
   return (
@@ -33,7 +36,7 @@ export function FlashProgressView({
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-3">
           <p className="min-w-0 flex-1 truncate text-base text-fg">
-            {status === 'done' ? t('flash.doneBody') : progress?.message || t('flash.starting')}
+            {status === 'done' ? t('flash.doneBody') : phase ? t(phase) : t('flash.starting')}
           </p>
           {percent && <span className="text-sm tabular-nums text-fg-3">{percent}</span>}
         </div>

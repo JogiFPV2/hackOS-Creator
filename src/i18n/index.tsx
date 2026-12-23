@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { en, type MessageKey } from './en';
 import { detectLanguage, isLang, STORAGE_KEY, type Lang } from './lang';
+import { pl } from './pl';
 import { tr } from './tr';
 
 export type { MessageKey } from './en';
@@ -9,7 +10,7 @@ export { LANGUAGES, detectLanguage, type Lang, type Localized } from './lang';
 export type Params = Record<string, string | number>;
 export type Translate = (key: MessageKey, params?: Params) => string;
 
-export const DICTIONARIES: Record<Lang, Record<MessageKey, string>> = { en, tr };
+export const DICTIONARIES: Record<Lang, Record<MessageKey, string>> = { en, pl, tr };
 
 export function interpolate(template: string, params?: Params): string {
   if (!params) return template;
@@ -33,6 +34,8 @@ function initialLanguage(): Lang {
   if (typeof navigator === 'undefined') return 'en';
   return detectLanguage(navigator.languages?.length ? navigator.languages : navigator.language);
 }
+
+const LOCALES: Record<Lang, string> = { en: 'en-US', pl: 'pl-PL', tr: 'tr-TR' };
 
 interface I18nValue {
   lang: Lang;
@@ -70,7 +73,7 @@ export function I18nProvider({ children, initial }: { children: ReactNode; initi
       lang,
       setLang,
       t: (key, params) => translate(lang, key, params),
-      locale: lang === 'tr' ? 'tr-TR' : 'en-US',
+      locale: LOCALES[lang],
     }),
     [lang, setLang],
   );

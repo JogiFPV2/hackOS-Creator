@@ -11,6 +11,11 @@ use crate::services::process::{ps_quote, sh_quote};
 /// Volume label of the USB partition.
 pub const VOLUME_LABEL: &str = "OPENCORE";
 
+/// Label of the second (ExFAT) volume with the full macOS installer.
+pub const INSTALLER_LABEL: &str = "HACKOS";
+/// Size of the FAT32 volume when a second volume follows it.
+const BOOT_VOLUME_MB: u64 = 4_096;
+
 /// `format fs=fat32` refuses volumes over 32 GB, so the partition is capped.
 pub const WINDOWS_FAT32_MAX_MB: u64 = 32_000;
 /// Room for the GPT, the MSR partition on fixed disks and rounding.
@@ -24,6 +29,7 @@ pub enum FlashPhase {
     Format,
     CopyEfi,
     CopyRecovery,
+    CopyInstaller,
     Verify,
     Complete,
 }
@@ -36,6 +42,7 @@ impl FlashPhase {
             FlashPhase::Format => "format",
             FlashPhase::CopyEfi => "copy-efi",
             FlashPhase::CopyRecovery => "copy-recovery",
+            FlashPhase::CopyInstaller => "copy-installer",
             FlashPhase::Verify => "verify",
             FlashPhase::Complete => "complete",
         }
@@ -48,6 +55,7 @@ impl FlashPhase {
             "format" => FlashPhase::Format,
             "copy-efi" => FlashPhase::CopyEfi,
             "copy-recovery" => FlashPhase::CopyRecovery,
+            "copy-installer" => FlashPhase::CopyInstaller,
             "verify" => FlashPhase::Verify,
             "complete" => FlashPhase::Complete,
             _ => return None,
@@ -68,6 +76,9 @@ impl FlashPhase {
             (FlashPhase::Format, false) => (0.20, 0.35),
             (FlashPhase::CopyEfi, false) => (0.35, 0.85),
             (FlashPhase::CopyRecovery, false) => (0.85, 0.85),
+            // Written only in the offline layout, see `overall_offline`.
+            (FlashPhase::CopyInstaller, true) => (0.92, 0.92),
+            (FlashPhase::CopyInstaller, false) => (0.85, 0.85),
             (FlashPhase::Verify, false) => (0.85, 0.99),
             (FlashPhase::Complete, _) => (1.0, 1.0),
         }
@@ -76,6 +87,22 @@ impl FlashPhase {
     /// Overall progress for `fraction` (0..1) of this phase.
     pub fn overall(self, fraction: f64, with_recovery: bool) -> f64 {
         let (start, end) = self.range(with_recovery);
+        start + (end - start) * fraction.clamp(0.0, 1.0)
+    }
+
+    /// Overall progress when the full installer is written too: it is by far
+    /// the largest part, both to copy and to read back.
+    pub fn overall_offline(self, fraction: f64) -> f64 {
+        let (start, end) = match self {
+            FlashPhase::Prepare => (0.0, 0.01),
+            FlashPhase::Partition => (0.01, 0.02),
+            FlashPhase::Format => (0.02, 0.03),
+            FlashPhase::CopyEfi => (0.03, 0.04),
+            FlashPhase::CopyRecovery => (0.04, 0.08),
+            FlashPhase::CopyInstaller => (0.08, 0.68),
+            FlashPhase::Verify => (0.68, 0.99),
+            FlashPhase::Complete => (1.0, 1.0),
+        };
         start + (end - start) * fraction.clamp(0.0, 1.0)
     }
 }
@@ -100,7 +127,11 @@ fn minimum_for(os: &str, volume_bytes: u64) -> Result<u64, AppError> {
 }
 
 pub fn check_disk_capacity(disk_bytes: u64, volume_bytes: u64) -> Result<(), AppError> {
-    let minimum = minimum_disk_bytes(volume_bytes)?;
+    check_capacity(disk_bytes, minimum_disk_bytes(volume_bytes)?)
+}
+
+/// `minimum` is the smallest disk the whole layout fits on.
+pub fn check_capacity(disk_bytes: u64, minimum: u64) -> Result<(), AppError> {
     if disk_bytes < minimum {
         return Err(AppError::new("DISK_TOO_SMALL", format!(
             "This installer needs a drive of at least {} MiB; the selected drive has {} MiB",
@@ -108,6 +139,83 @@ pub fn check_disk_capacity(disk_bytes: u64, volume_bytes: u64) -> Result<(), App
         )).recoverable());
     }
     Ok(())
+}
+
+/// Size (MiB) of the FAT32 volume of the offline layout, which holds `boot_bytes`.
+pub fn offline_boot_volume_mb(boot_bytes: u64) -> u64 {
+    boot_bytes.div_ceil(MIB).max(BOOT_VOLUME_MB)
+}
+
+/// Minimum disk size for the offline layout: a FAT32 volume with the EFI and
+/// the recovery image, then an ExFAT volume with the full installer.
+pub fn offline_minimum_disk_bytes(boot_bytes: u64, installer_bytes: u64) -> Result<u64, AppError> {
+    if !cfg!(windows) {
+        return Err(AppError::new("UNSUPPORTED_PLATFORM", "The offline installer can only be written on Windows"));
+    }
+    Ok((offline_boot_volume_mb(boot_bytes) + installer_bytes.div_ceil(MIB) + PARTITION_HEADROOM_MB) * MIB)
+}
+
+/// Partitions of an internal macOS disk (MiB). The rest stays unallocated, so
+/// that Disk Utility can create the APFS container there.
+pub const INTERNAL_EFI_MB: u64 = 512;
+pub const INTERNAL_RECOVERY_MB: u64 = 10_240;
+/// Partition with the full installer, for an installation without internet.
+pub const INTERNAL_INSTALLER_MB: u64 = 20_480;
+/// Label of the partition with the recovery image.
+pub const RECOVERY_LABEL: &str = "RECOVERY";
+/// Free space left for macOS: the system, its installer and first updates.
+const INTERNAL_MACOS_MB: u64 = 45_000;
+/// GPT type of an EFI system partition, without braces.
+pub const ESP_GPT_TYPE: &str = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b";
+
+/// Minimum size of an internal macOS disk; every payload must fit its
+/// partition. With the full installer (`installer_bytes`), macOS also needs
+/// room for the copy that `install.sh` makes: the installer restarts the PC
+/// and must not depend on the ExFAT partition then.
+pub fn internal_minimum_disk_bytes(
+    efi_bytes: u64, recovery_bytes: u64, installer_bytes: Option<u64>,
+) -> Result<u64, AppError> {
+    if !cfg!(windows) {
+        return Err(AppError::new("UNSUPPORTED_PLATFORM", "Internal disks can be prepared on Windows only"));
+    }
+    if efi_bytes > INTERNAL_EFI_MB * MIB || recovery_bytes > INTERNAL_RECOVERY_MB * MIB {
+        return Err(AppError::new("PAYLOAD_TOO_LARGE", "The EFI or the recovery image does not fit its partition"));
+    }
+    let offline_mb = match installer_bytes {
+        Some(bytes) if bytes > INTERNAL_INSTALLER_MB * MIB => {
+            return Err(AppError::new("PAYLOAD_TOO_LARGE", "The full installer does not fit its partition"));
+        }
+        Some(bytes) => INTERNAL_INSTALLER_MB + bytes.div_ceil(MIB),
+        None => 0,
+    };
+    Ok((INTERNAL_EFI_MB + INTERNAL_RECOVERY_MB + INTERNAL_MACOS_MB + offline_mb + PARTITION_HEADROOM_MB) * MIB)
+}
+
+/// diskpart script that turns a finished partition into the EFI system
+/// partition. This comes last: Windows cannot write to such a volume easily.
+pub fn diskpart_make_esp_script(disk: u32, partition: u32) -> String {
+    [
+        format!("select disk {disk}"),
+        format!("select partition {partition}"),
+        "remove all noerr".to_string(),
+        format!("set id={ESP_GPT_TYPE} override"),
+        "exit".to_string(),
+        String::new(),
+    ]
+    .join("\r\n")
+}
+
+/// PowerShell printing `GPTTYPE:<guid>` of a partition.
+pub fn windows_gpt_type_ps(disk: u32, partition: u32) -> String {
+    format!(
+        "Update-Disk -Number {disk} -ErrorAction SilentlyContinue\n\
+         $p = Get-Partition -DiskNumber {disk} -PartitionNumber {partition} -ErrorAction Stop\n\
+         Write-Output ('GPTTYPE:' + ([string]$p.GptType).Trim('{{', '}}').ToLower())\n"
+    )
+}
+
+pub fn is_esp(stdout: &str) -> bool {
+    stdout.lines().any(|l| l.trim().strip_prefix("GPTTYPE:").is_some_and(|t| t.eq_ignore_ascii_case(ESP_GPT_TYPE)))
 }
 
 /// Partition sizes (MiB) to try on Windows, largest first: the disk minus
@@ -130,23 +238,27 @@ pub fn partition_capacity(size_mb: u64) -> u64 {
 }
 
 /// One diskpart run: wipe the disk, convert it to GPT (tolerated when the
-/// disk already is GPT), create one Basic Data partition of `size_mb` MiB and
-/// assign it. Formatting happens in a second step with `Format-Volume`:
+/// disk already is GPT), create a Basic Data partition for each entry of
+/// `sizes_mb` (`None`: the rest of the disk) and assign it. Formatting happens in a second step with `Format-Volume`:
 /// diskpart's `format` needs volume focus, which a fresh partition does not
 /// have even after `select partition` (see the 2.5.6/6.0.1 fixes).
-pub fn diskpart_flash_script(disk: u32, size_mb: u64) -> Result<String, AppError> {
-    Ok([
+pub fn diskpart_flash_script(disk: u32, sizes_mb: &[Option<u64>]) -> String {
+    let mut lines = vec![
         format!("select disk {disk}"),
         "attributes disk clear readonly noerr".to_string(),
         "online disk noerr".to_string(),
         "clean".to_string(),
         "convert gpt noerr".to_string(),
-        format!("create partition primary size={size_mb}"),
-        "assign noerr".to_string(),
-        "exit".to_string(),
-        String::new(),
-    ]
-    .join("\r\n"))
+    ];
+    for size in sizes_mb {
+        lines.push(match size {
+            Some(size) => format!("create partition primary size={size}"),
+            None => "create partition primary".to_string(),
+        });
+        lines.push("assign noerr".to_string());
+    }
+    lines.extend(["exit".to_string(), String::new()]);
+    lines.join("\r\n")
 }
 
 /// Ask the Virtual Disk Service to re-read the disks after a failure.
@@ -240,11 +352,36 @@ pub fn parse_diskpart_result(stdout: &str) -> DiskpartResult {
     DiskpartResult::Finished { exit_code, output: output.trim().to_string() }
 }
 
-/// PowerShell that formats the Basic Data partition of `disk` as FAT32 with
+/// File systems of the USB volumes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VolumeFormat {
+    Fat32,
+    ExFat,
+}
+
+impl VolumeFormat {
+    pub fn name(self) -> &'static str {
+        match self {
+            VolumeFormat::Fat32 => "FAT32",
+            VolumeFormat::ExFat => "exFAT",
+        }
+    }
+
+    /// `Format-Volume` arguments. macOS does not mount ExFAT volumes with
+    /// clusters over 1 MiB, so the cluster size is fixed.
+    fn arguments(self) -> &'static str {
+        match self {
+            VolumeFormat::Fat32 => "-FileSystem FAT32",
+            VolumeFormat::ExFat => "-FileSystem exFAT -AllocationUnitSize 131072",
+        }
+    }
+}
+
+/// PowerShell that formats a Basic Data partition of `disk` with
 /// the Storage cmdlet. Unlike diskpart's `format`, this does not depend on the
 /// volume focus of a newly created partition.
 /// Prints `FORMAT_VOLUME_OK` or `FORMAT_VOLUME_FAILED: <message>`.
-pub fn format_volume_ps(disk: u32, partition: u32, label: &str, identity: &WindowsIdentity<'_>) -> Result<String, AppError> {
+pub fn format_volume_ps(disk: u32, partition: u32, format: VolumeFormat, label: &str, identity: &WindowsIdentity<'_>) -> Result<String, AppError> {
     let label = validate_fat_label(label)?;
     Ok(format!(
         "{check}$p = @(Get-Partition -DiskNumber {disk} -PartitionNumber {partition} -ErrorAction SilentlyContinue)\n\
@@ -252,10 +389,11 @@ pub fn format_volume_ps(disk: u32, partition: u32, label: &str, identity: &Windo
          if (([string]$p[0].GptType).ToLower() -ne '{basic}') {{ Write-Output 'IDENTITY:changed'; exit 0 }}\n\
          $v = @($p[0] | Get-Volume -ErrorAction SilentlyContinue)\n\
          if ($v.Count -eq 0) {{ Write-Output 'FORMAT_VOLUME_FAILED: volume not found'; exit 0 }}\n\
-         try {{ $v[0] | Format-Volume -FileSystem FAT32 -NewFileSystemLabel {label} -Confirm:$false -Force -ErrorAction Stop | Out-Null; Write-Output 'FORMAT_VOLUME_OK' }}\n\
+         try {{ $v[0] | Format-Volume {arguments} -NewFileSystemLabel {label} -Confirm:$false -Force -ErrorAction Stop | Out-Null; Write-Output 'FORMAT_VOLUME_OK' }}\n\
          catch {{ Write-Output ('FORMAT_VOLUME_FAILED: ' + $_.Exception.Message) }}\n",
         check = windows_identity_check(disk, identity),
         basic = crate::safety::disks::windows::BASIC_DATA_GPT_TYPE,
+        arguments = format.arguments(),
         label = ps_quote(label),
     ))
 }
@@ -292,12 +430,13 @@ pub fn parse_format_volume_result(stdout: &str) -> FormatVolumeResult {
     FormatVolumeResult::Failed(format!("unexpected formatter output: {}", stdout.trim()))
 }
 
-/// PowerShell printing `PARTITION:<n>` for the first Basic Data partition.
-pub fn windows_partition_query_ps(disk: u32) -> String {
+/// PowerShell printing `PARTITION:<n>` for the Basic Data partition at
+/// `index` (0: the first on the disk).
+pub fn windows_partition_query_ps(disk: u32, index: usize) -> String {
     format!(
         "Update-Disk -Number {disk} -ErrorAction SilentlyContinue\n\
          $p = @(Get-Partition -DiskNumber {disk} -ErrorAction SilentlyContinue | Where-Object {{ ([string]$_.GptType).ToLower() -eq '{basic}' }} | Sort-Object Offset)\n\
-         if ($p.Count -gt 0) {{ Write-Output ('PARTITION:' + $p[0].PartitionNumber) }} else {{ Write-Output 'PARTITION:none' }}\n",
+         if ($p.Count -gt {index}) {{ Write-Output ('PARTITION:' + $p[{index}].PartitionNumber) }} else {{ Write-Output 'PARTITION:none' }}\n",
         basic = crate::safety::disks::windows::BASIC_DATA_GPT_TYPE,
     )
 }
@@ -613,7 +752,7 @@ mod tests {
 
     #[test]
     fn diskpart_scripts() {
-        let script = diskpart_flash_script(2, 32_000).unwrap();
+        let script = diskpart_flash_script(2, &[Some(32_000)]);
         assert_eq!(
             script,
             "select disk 2\r\nattributes disk clear readonly noerr\r\nonline disk noerr\r\nclean\r\nconvert gpt noerr\r\n\
@@ -628,15 +767,70 @@ mod tests {
     }
 
     #[test]
+    fn offline_layout_has_two_volumes() {
+        let script = diskpart_flash_script(3, &[Some(4_096), None]);
+        assert!(script.contains("create partition primary size=4096\r\nassign noerr\r\ncreate partition primary\r\nassign noerr\r\nexit"));
+        assert_eq!(script.matches("clean\r\n").count(), 1);
+        let identity = WindowsIdentity { size_bytes: 64_000_000_000, model: None, transport: None, serial: None };
+        let ps = format_volume_ps(3, 2, VolumeFormat::ExFat, INSTALLER_LABEL, &identity).unwrap();
+        assert!(ps.contains("Format-Volume -FileSystem exFAT -AllocationUnitSize 131072 -NewFileSystemLabel 'HACKOS'"));
+        assert!(windows_partition_query_ps(3, 1).contains("$p[1].PartitionNumber"));
+        assert_eq!(offline_boot_volume_mb(900 * MIB), 4_096);
+        assert_eq!(offline_boot_volume_mb(5_000 * MIB + 1), 5_001);
+        if cfg!(windows) {
+            // EFI + recovery and an 18 GB package fit on a 32 GB stick.
+            assert!(offline_minimum_disk_bytes(900 * MIB, 18_000_000_000).unwrap() < 30_000_000_000);
+        } else {
+            assert_eq!(offline_minimum_disk_bytes(1, 1).unwrap_err().code, "UNSUPPORTED_PLATFORM");
+        }
+    }
+
+    #[test]
+    fn internal_disk_layout() {
+        let script = diskpart_flash_script(1, &[Some(INTERNAL_EFI_MB), Some(INTERNAL_RECOVERY_MB)]);
+        // Two partitions with fixed sizes: nothing takes the rest of the disk.
+        assert_eq!(script.matches("create partition primary").count(), 2);
+        assert!(script.contains("size=512\r\n") && script.contains("size=10240\r\n"));
+        let esp = diskpart_make_esp_script(1, 2);
+        assert!(esp.starts_with("select disk 1\r\nselect partition 2\r\n"));
+        assert!(esp.contains("set id=c12a7328-f81f-11d2-ba4b-00a0c93ec93b override"));
+        assert!(!esp.contains("clean"));
+        assert!(is_esp("GPTTYPE:c12a7328-f81f-11d2-ba4b-00a0c93ec93b\n"));
+        assert!(!is_esp("GPTTYPE:ebd0a0a2-b9e5-4433-87c0-68b6b72699c7\n"));
+        assert!(windows_gpt_type_ps(1, 2).contains(".Trim('{', '}')"));
+        if cfg!(windows) {
+            let minimum = internal_minimum_disk_bytes(200 * MIB, 900 * MIB, None).unwrap();
+            assert!((55_000_000_000..64_000_000_000).contains(&minimum));
+            assert_eq!(internal_minimum_disk_bytes(513 * MIB, 1, None).unwrap_err().code, "PAYLOAD_TOO_LARGE");
+            // The full installer: its partition, and room for a copy of it. A 120 GB disk is enough.
+            let offline = internal_minimum_disk_bytes(200 * MIB, 900 * MIB, Some(18_000_000_000)).unwrap();
+            assert!((offline - minimum).abs_diff(INTERNAL_INSTALLER_MB * MIB + 18_000_000_000) < MIB);
+            assert!(offline < 120_000_000_000);
+            let too_large = internal_minimum_disk_bytes(1, 1, Some(INTERNAL_INSTALLER_MB * MIB + 1));
+            assert_eq!(too_large.unwrap_err().code, "PAYLOAD_TOO_LARGE");
+        }
+    }
+
+    #[test]
+    fn offline_progress_only_moves_forward() {
+        let phases = [FlashPhase::Prepare, FlashPhase::Partition, FlashPhase::Format, FlashPhase::CopyEfi,
+            FlashPhase::CopyRecovery, FlashPhase::CopyInstaller, FlashPhase::Verify, FlashPhase::Complete];
+        for pair in phases.windows(2) {
+            assert!(pair[0].overall_offline(1.0) <= pair[1].overall_offline(0.0));
+            assert_eq!(FlashPhase::parse(pair[0].as_str()), Some(pair[0]));
+        }
+    }
+
+    #[test]
     fn format_volume_script_and_result() {
         let identity = WindowsIdentity { size_bytes: 4_000_000_000, model: Some("DT 101 G2"), transport: Some("usb"), serial: Some("usb123") };
-        let ps = format_volume_ps(2, 1, "OPENCORE", &identity).unwrap();
+        let ps = format_volume_ps(2, 1, VolumeFormat::Fat32, "OPENCORE", &identity).unwrap();
         assert!(ps.find("IDENTITY:changed").unwrap() < ps.find("Format-Volume").unwrap());
         assert_eq!(parse_format_volume_result("IDENTITY:changed"), FormatVolumeResult::IdentityChanged);
         assert!(ps.contains("Get-Partition -DiskNumber 2 -PartitionNumber 1"));
         assert!(ps.contains("Format-Volume -FileSystem FAT32 -NewFileSystemLabel 'OPENCORE'"));
         assert!(ps.contains("FORMAT_VOLUME_OK"));
-        assert!(format_volume_ps(2, 1, "bad label", &identity).is_err());
+        assert!(format_volume_ps(2, 1, VolumeFormat::Fat32, "bad label", &identity).is_err());
         assert_eq!(parse_format_volume_result("FORMAT_VOLUME_OK\n"), FormatVolumeResult::Ok);
         match parse_format_volume_result("FORMAT_VOLUME_FAILED: access is denied\n") {
             FormatVolumeResult::Failed(message) => assert_eq!(message, "access is denied"),
@@ -651,7 +845,7 @@ mod tests {
     #[test]
     fn diskpart_powershell_wrapper() {
         let identity = WindowsIdentity { size_bytes: 30_752_000_000, model: None, transport: None, serial: Some(" 4C53'01 ") };
-        let ps = windows_diskpart_ps(2, &diskpart_flash_script(2, 32_000).unwrap(), Some(&identity));
+        let ps = windows_diskpart_ps(2, &diskpart_flash_script(2, &[Some(32_000)]), Some(&identity));
         assert!(ps.starts_with("$d = Get-Disk -Number 2 "));
         assert!(ps.contains("$expectedSerial = '4C53''01'"));
         assert!(ps.contains("[uint64]$d.Size -ne 30752000000"));
@@ -670,13 +864,13 @@ mod tests {
     fn windows_scripts_fit_on_the_command_line() {
         // `process::powershell` refuses encoded scripts over 30 000 characters.
         let identity = WindowsIdentity { size_bytes: u64::MAX, model: None, transport: None, serial: Some("WD-WCC4N0123456789012345678901234") };
-        let flash = windows_diskpart_ps(127, &diskpart_flash_script(127, 32_000).unwrap(), Some(&identity));
-        let format = format_volume_ps(127, 1, "OPENCORE", &identity).unwrap();
+        let flash = windows_diskpart_ps(127, &diskpart_flash_script(127, &[Some(32_000)]), Some(&identity));
+        let format = format_volume_ps(127, 1, VolumeFormat::Fat32, "OPENCORE", &identity).unwrap();
         for script in [
             flash.as_str(),
             format.as_str(),
             crate::safety::disks::windows::INVENTORY_SCRIPT,
-            &windows_partition_query_ps(127),
+            &windows_partition_query_ps(127, 0),
             &windows_volume_query_ps(127, 12),
         ] {
             assert!(crate::services::process::encode_powershell(script).len() < 30_000);
@@ -706,7 +900,7 @@ mod tests {
 
     #[test]
     fn partition_and_volume_queries() {
-        assert!(windows_partition_query_ps(3).contains("{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}"));
+        assert!(windows_partition_query_ps(3, 0).contains("{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}"));
         assert_eq!(parse_partition_number("PARTITION:2\n"), Some(2));
         assert_eq!(parse_partition_number("PARTITION:none\n"), None);
         assert!(windows_volume_query_ps(3, 2).contains("-PartitionNumber 2"));

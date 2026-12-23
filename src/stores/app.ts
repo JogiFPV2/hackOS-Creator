@@ -3,7 +3,7 @@ import { api } from '../bridge/api';
 import { toAppError, type AppError } from '../bridge/errors';
 import type { AppVersionInfo, Catalog, PersistedState, UpdateInfo } from '../bridge/types';
 
-const UPDATE_CACHE_KEY = 'oneclick.updateCheck';
+const UPDATE_CACHE_KEY = 'hackos.updateCheck';
 const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 interface UpdateCache {

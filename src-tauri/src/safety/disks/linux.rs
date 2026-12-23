@@ -191,7 +191,7 @@ pub fn parse_lsblk(json: &str, host: &LinuxHost) -> Result<Vec<DiskInfo>, AppErr
     }
     for path in &host.guarded_paths {
         if let Some(index) = owner_of(path, &trees) {
-            flagged.entry(index).or_default().push("OpCore-OneClick runs from or stores its data on this disk".to_string());
+            flagged.entry(index).or_default().push("hackOS Creator runs from or stores its data on this disk".to_string());
         }
     }
 
@@ -318,7 +318,7 @@ mod tests {
         mmc_types.insert("mmcblk1".to_string(), "MMC".to_string());
         LinuxHost {
             swaps: "Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n/swapfile                               file\t\t8388604\t\t0\t\t-2\n".into(),
-            guarded_paths: vec![PathBuf::from("/media/user/APPS/OpCore-OneClick.AppImage")],
+            guarded_paths: vec![PathBuf::from("/media/user/APPS/hackOS Creator.AppImage")],
             mmc_types,
         }
     }
@@ -375,7 +375,7 @@ mod tests {
         assert!(find(&disks, "/dev/sdg").is_system_disk);
         let app = find(&disks, "/dev/sdh");
         assert!(app.is_system_disk);
-        assert!(app.blocked_reason.as_deref().unwrap().contains("OpCore-OneClick"));
+        assert!(app.blocked_reason.as_deref().unwrap().contains("hackOS Creator"));
     }
 
     #[test]

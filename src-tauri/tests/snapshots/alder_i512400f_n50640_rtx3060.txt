@@ -1,0 +1,33 @@
+fixture: alder_i512400f_n50640_rtx3060
+cpu: 12th Gen Intel(R) Core(TM) i5-12400F | AlderLake (Alder Lake-S) | 6C/12T | avx2 true
+machine: Desktop | Acer Nitro N50-640 | chipset B660 | uefi true
+gpu: NVIDIA GeForce RTX 3060 [10de:2504 NvidiaModern]
+audio: Realtek ALC897 [10ec0897]
+net: Realtek Gaming GbE Family Controller [10ec:8168 Pci]
+net: Intel(R) Wi-Fi 6 AX201 160MHz [8086:7af0 Pci]
+net: Intel(R) Wireless Bluetooth(R) [8087:0026 Usb]
+assessment: Partial, recommended none
+summary: Expert installation options: macOS Sequoia 15 to macOS Tahoe 26. NVIDIA GeForce RTX 3060: The NVIDIA Metal driver requires macOS 15.5 or newer on Sequoia, or macOS 26. The installer uses the firmware framebuffer. Connect the monitor to this card, enable Above 4G Decoding and use UEFI with CSM off. Hardware validation varies by card and display wiring.
+releases:
+  10.13 unsupported | err TARGET_BELOW_CPU_MINIMUM (recoverable)
+  10.14 unsupported | err TARGET_BELOW_CPU_MINIMUM (recoverable)
+  10.15 unsupported | err NO_DISPLAY_PATH (recoverable)
+  11    unsupported | err NO_DISPLAY_PATH (recoverable)
+  12    unsupported | err NO_DISPLAY_PATH (recoverable)
+  13    unsupported | err NO_DISPLAY_PATH (recoverable)
+  14    unsupported | err NO_DISPLAY_PATH (recoverable)
+  15    expert      | ok MacPro7,1 sbm=Disabled csr=00000000 gpu=none kexts=14 ssdts=3
+  26    expert      root-patch | ok MacPro7,1 sbm=Disabled csr=00000000 gpu=none kexts=14 ssdts=3
+report-notes:
+  [warning] gpu: Only with workarounds on macOS Tahoe 26
+  [warning] audio: Limitation on macOS Tahoe 26
+  [warning] platform: BitLocker and dual boot
+
+== no recommended release ==
+10.13: [TARGET_BELOW_CPU_MINIMUM] Alder Lake (12th gen Core) needs macOS Catalina 10.15 or newer.
+10.14: [TARGET_BELOW_CPU_MINIMUM] Alder Lake (12th gen Core) needs macOS Catalina 10.15 or newer.
+10.15: [NO_DISPLAY_PATH] No graphics device in this machine can show a picture on macOS Catalina 10.15: NVIDIA GeForce RTX 3060 (macOS has no driver for it).
+11: [NO_DISPLAY_PATH] No graphics device in this machine can show a picture on macOS Big Sur 11: NVIDIA GeForce RTX 3060 (macOS has no driver for it).
+12: [NO_DISPLAY_PATH] No graphics device in this machine can show a picture on macOS Monterey 12: NVIDIA GeForce RTX 3060 (macOS has no driver for it).
+13: [NO_DISPLAY_PATH] No graphics device in this machine can show a picture on macOS Ventura 13: NVIDIA GeForce RTX 3060 (macOS has no driver for it).
+14: [NO_DISPLAY_PATH] No graphics device in this machine can show a picture on macOS Sonoma 14: NVIDIA GeForce RTX 3060 (macOS has no driver for it).

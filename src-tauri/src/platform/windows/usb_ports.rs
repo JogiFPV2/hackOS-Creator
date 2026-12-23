@@ -7,13 +7,14 @@ use std::collections::HashMap;
 use std::mem::{offset_of, size_of};
 
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
-    CM_Get_Device_IDW, CM_Get_Parent, SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInterfaces,
+    CM_Get_DevNode_Registry_PropertyW, CM_Get_Device_IDW, CM_Get_Parent, CM_DRP_ADDRESS,
+    CM_DRP_BUSNUMBER, CM_DRP_DEVICEDESC, CM_DRP_FRIENDLYNAME, CM_DRP_SERVICE, SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInterfaces,
     SetupDiGetClassDevsW, SetupDiGetDeviceInterfaceDetailW, CR_SUCCESS, DIGCF_DEVICEINTERFACE,
     DIGCF_PRESENT, HDEVINFO, MAX_DEVICE_ID_LEN, SP_DEVICE_INTERFACE_DATA,
     SP_DEVICE_INTERFACE_DETAIL_DATA_W, SP_DEVINFO_DATA,
 };
 use windows_sys::Win32::Devices::Usb::{
-    GUID_DEVINTERFACE_USB_HUB, IOCTL_USB_GET_NODE_CONNECTION_INFORMATION_EX_V2,
+    GUID_DEVINTERFACE_USB_HUB, IOCTL_USB_GET_NODE_CONNECTION_INFORMATION_EX, IOCTL_USB_GET_NODE_CONNECTION_INFORMATION_EX_V2,
     IOCTL_USB_GET_NODE_INFORMATION, IOCTL_USB_GET_PORT_CONNECTOR_PROPERTIES, USB_NODE_INFORMATION,
     USB_PORT_CONNECTOR_PROPERTIES,
 };
@@ -22,11 +23,13 @@ use windows_sys::Win32::Storage::FileSystem::{CreateFileW, FILE_SHARE_WRITE, OPE
 use windows_sys::Win32::System::IO::DeviceIoControl;
 
 use crate::contracts::UsbPortInfo;
+use crate::domain::usb_map::{UsbLiveController, UsbLivePort};
 use crate::error::AppError;
 
 use super::raw::{
-    connection_v2_request, connector_properties_request, decode_connection_v2,
-    decode_connector_properties, hub_port_count, usb_port_info, wide_to_string,
+    connection_request, connection_v2_request, connector_properties_request, decode_connection,
+    decode_connection_v2, decode_connector_properties, hub_port_count, pci_ids, registry_number,
+    usb_port_info, wide_to_string, Connection, CONNECTION_EX_LEN,
 };
 
 const MAX_HUBS: u32 = 512;
@@ -61,6 +64,68 @@ struct HubInterface {
 /// Root hub ports keyed by the upper-case instance id of the host
 /// controller that owns the root hub.
 pub fn root_hub_ports() -> Result<HashMap<String, Vec<UsbPortInfo>>, AppError> {
+    Ok(root_hubs()?
+        .into_iter()
+        .map(|hub| {
+            let ports = hub_ports(&hub.path).into_iter().map(|(port, _)| port).collect();
+            (hub.controller_id.to_ascii_uppercase(), ports)
+        })
+        .collect())
+}
+
+/// Every USB controller with the state of its ports at this moment.
+pub fn live_ports() -> Result<Vec<UsbLiveController>, AppError> {
+    let mut out: Vec<UsbLiveController> = root_hubs()?
+        .into_iter()
+        .filter_map(|hub| {
+            let (vendor_id, device_id) = pci_ids(&hub.controller_id)?;
+            let bus = property(hub.controller, CM_DRP_BUSNUMBER).and_then(|b| number(&b))?;
+            // PCI: device number in the high word, function in the low word.
+            let address = property(hub.controller, CM_DRP_ADDRESS).and_then(|b| number(&b))?;
+            let name = property(hub.controller, CM_DRP_FRIENDLYNAME)
+                .or_else(|| property(hub.controller, CM_DRP_DEVICEDESC))
+                .map(|b| string(&b))
+                .unwrap_or_default();
+            let service = property(hub.controller, CM_DRP_SERVICE).map(|b| string(&b)).unwrap_or_default();
+            let ports = hub_ports(&hub.path)
+                .into_iter()
+                .map(|(port, connection)| UsbLivePort {
+                    index: port.index,
+                    speed_class: port.speed_class,
+                    connector: port.connector,
+                    user_connectable: port.user_connectable,
+                    companion: port.companion,
+                    connected: connection.connected,
+                    device_id: connection.device_id,
+                    is_hub: connection.is_hub,
+                })
+                .collect();
+            Some(UsbLiveController {
+                id: hub.controller_id,
+                name,
+                vendor_id,
+                device_id,
+                bus,
+                device: address >> 16,
+                function: address & 0xffff,
+                // Third-party xHCI drivers have other names; only the old
+                // controllers are certain not to be xHCI.
+                xhci: !["usbehci", "usbohci", "usbuhci"].contains(&service.to_ascii_lowercase().as_str()),
+                ports,
+            })
+        })
+        .collect();
+    out.sort_by_key(|c| (c.bus, c.device, c.function));
+    Ok(out)
+}
+
+struct RootHub {
+    path: String,
+    controller: u32,
+    controller_id: String,
+}
+
+fn root_hubs() -> Result<Vec<RootHub>, AppError> {
     // SAFETY: plain call with a static GUID; the result is checked below.
     let set = unsafe {
         SetupDiGetClassDevsW(
@@ -77,7 +142,7 @@ pub fn root_hub_ports() -> Result<HashMap<String, Vec<UsbPortInfo>>, AppError> {
         ));
     }
     let set = DeviceInfoSet(set);
-    let mut out = HashMap::new();
+    let mut out = Vec::new();
     for index in 0..MAX_HUBS {
         let Some(hub) = hub_interface(&set, index) else {
             break;
@@ -87,10 +152,10 @@ pub fn root_hub_ports() -> Result<HashMap<String, Vec<UsbPortInfo>>, AppError> {
         if !is_root {
             continue;
         }
-        let Some(controller) = parent_device_id(hub.devinst) else {
+        let Some((controller, controller_id)) = parent_device(hub.devinst) else {
             continue;
         };
-        out.insert(controller.to_ascii_uppercase(), hub_ports(&hub.path));
+        out.push(RootHub { path: hub.path, controller, controller_id });
     }
     Ok(out)
 }
@@ -177,17 +242,45 @@ fn device_id(devinst: u32) -> Option<String> {
     (rc == CR_SUCCESS).then(|| wide_to_string(&buf))
 }
 
-fn parent_device_id(devinst: u32) -> Option<String> {
+fn parent_device(devinst: u32) -> Option<(u32, String)> {
     let mut parent = 0u32;
     // SAFETY: `parent` is a valid output location.
     let rc = unsafe { CM_Get_Parent(&mut parent, devinst, 0) };
     if rc != CR_SUCCESS {
         return None;
     }
-    device_id(parent)
+    Some((parent, device_id(parent)?))
 }
 
-fn hub_ports(path: &str) -> Vec<UsbPortInfo> {
+/// Raw data of a `CM_DRP_*` device property.
+fn property(devinst: u32, property: u32) -> Option<Vec<u8>> {
+    let mut buf = vec![0u8; 1024];
+    let mut len = buf.len() as u32;
+    // SAFETY: `buf` holds `len` writable bytes; the type is not requested.
+    let rc = unsafe {
+        CM_Get_DevNode_Registry_PropertyW(
+            devinst,
+            property,
+            std::ptr::null_mut(),
+            buf.as_mut_ptr().cast(),
+            &mut len,
+            0,
+        )
+    };
+    buf.truncate(len as usize);
+    (rc == CR_SUCCESS).then_some(buf)
+}
+
+fn number(data: &[u8]) -> Option<u32> {
+    registry_number(data).and_then(|n| u32::try_from(n).ok())
+}
+
+fn string(data: &[u8]) -> String {
+    let wide: Vec<u16> = data.as_chunks::<2>().0.iter().map(|pair| u16::from_le_bytes(*pair)).collect();
+    wide_to_string(&wide)
+}
+
+fn hub_ports(path: &str) -> Vec<(UsbPortInfo, Connection)> {
     let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
     // SAFETY: `wide` is NUL-terminated; the handle is checked and closed by `Handle`.
     let raw = unsafe {
@@ -230,7 +323,16 @@ fn hub_ports(path: &str) -> Vec<UsbPortInfo> {
                 12,
             )
             .and_then(|_| decode_connection_v2(&v2));
-            usb_port_info(port, connector, protocols)
+            let mut state = connection_request(port);
+            let connection = ioctl(
+                &hub,
+                IOCTL_USB_GET_NODE_CONNECTION_INFORMATION_EX,
+                &mut state,
+                CONNECTION_EX_LEN as u32,
+            )
+            .and_then(|_| decode_connection(&state))
+            .unwrap_or_default();
+            (usb_port_info(port, connector, protocols), connection)
         })
         .collect()
 }
@@ -255,4 +357,19 @@ fn ioctl(handle: &Handle, code: u32, buf: &mut [u8], min_returned: u32) -> Optio
         )
     };
     (ok != 0 && returned >= min_returned).then_some(returned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_ports_of_this_pc() {
+        // A virtual machine may have no USB controller; reading must still work.
+        for controller in live_ports().unwrap() {
+            assert_eq!(controller.vendor_id.len(), 4, "{controller:?}");
+            assert!(controller.device < 32 && controller.function < 8, "{controller:?}");
+            assert!(controller.ports.iter().enumerate().all(|(i, p)| p.index == i as u32 + 1));
+        }
+    }
 }

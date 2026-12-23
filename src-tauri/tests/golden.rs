@@ -51,6 +51,7 @@ use support::{settle, Failures, Fixture, FixtureRun, Known, Verdict};
 /// supported); None = no release is fully supported.
 const EXPECTED: &[(&str, Option<&str>)] = &[
     ("aio_i58500_m920z", Some("15")),
+    ("alder_i512400f_n50640_rtx3060", None),
     ("alder_i512600k_z690_rx6600", Some("15")),
     ("apple_m2pro_macmini", None),
     ("arrandale_i5520m_t410", Some("10.13")),

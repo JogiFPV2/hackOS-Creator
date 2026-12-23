@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "OpCore-OneClick",
-  "version": "6.2.0",
-  "identifier": "com.redpersongpt.opcore-oneclick",
+  "productName": "hackOS Creator",
+  "version": "0.1.0",
+  "identifier": "io.github.jogifpv2.hackos-creator",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5173",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "OpCore-OneClick",
+        "title": "hackOS Creator",
         "width": 880,
         "height": 600,
         "minWidth": 720,
@@ -32,9 +32,9 @@
     "targets": ["nsis", "appimage", "deb", "app", "dmg"],
     "category": "Utility",
     "shortDescription": "OpenCore EFI builder and macOS installer USB creator",
-    "homepage": "https://github.com/redpersongpt/OpCore-OneClick",
+    "homepage": "https://github.com/JogiFPV2/hackOS-Creator",
     "license": "Apache-2.0",
-    "copyright": "Copyright 2026 OpCore-OneClick contributors",
+    "copyright": "Copyright 2026 hackOS Creator and OpCore-OneClick contributors",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -44,6 +44,10 @@
       "icons/icon.png"
     ],
     "windows": {
+      "webviewInstallMode": {
+        "type": "offlineInstaller",
+        "silent": true
+      },
       "nsis": {
         "installMode": "both",
         "displayLanguageSelector": false

@@ -39,6 +39,8 @@ export type { HardwareProfile } from './generated/HardwareProfile';
 export type { InputBus } from './generated/InputBus';
 export type { InputDevice } from './generated/InputDevice';
 export type { InputKind } from './generated/InputKind';
+export type { InstallerCacheInfo } from './generated/InstallerCacheInfo';
+export type { MemoryFix } from './generated/MemoryFix';
 export type { IntelWifiStrategy } from './generated/IntelWifiStrategy';
 export type { KernelBlock } from './generated/KernelBlock';
 export type { KextResult } from './generated/KextResult';
@@ -81,6 +83,13 @@ export type { TaskUpdate } from './generated/TaskUpdate';
 export type { TouchpadVendor } from './generated/TouchpadVendor';
 export type { UpdateInfo } from './generated/UpdateInfo';
 export type { UsbControllerInfo } from './generated/UsbControllerInfo';
+export type {
+  UsbLiveController,
+  UsbLivePort,
+  UsbMapPort,
+  UsbMapSelection,
+} from './generated/UsbMapper';
+export type { InstallTarget } from './generated/InstallTarget';
 export type { UsbPortInfo } from './generated/UsbPortInfo';
 export type { ValidationIssue } from './generated/ValidationIssue';
 export type { ValidationResult } from './generated/ValidationResult';

@@ -12,7 +12,7 @@ import { Modal } from '../components/ui/Modal';
 import { KeyValue, Section } from '../components/ui/Section';
 import { LANGUAGES, useI18n, type Lang } from '../i18n';
 import { collectDiagnostics } from '../lib/diagnostics';
-import { openExternal, RELEASES_URL, REPO_URL } from '../lib/external';
+import { openExternal, RELEASES_URL, REPO_URL, UPSTREAM_URL } from '../lib/external';
 import { buildIssueUrl } from '../lib/issue';
 import { useApp } from '../stores/app';
 import { useBuild } from '../stores/build';
@@ -20,6 +20,7 @@ import { useCompat } from '../stores/compat';
 import { useDeploy } from '../stores/deploy';
 import { afterCacheCleared, setOptions } from '../stores/flow';
 import { useHardware } from '../stores/hardware';
+import { useInstaller } from '../stores/installer';
 import { useTasks } from '../stores/tasks';
 import { useWizard } from '../stores/wizard';
 
@@ -93,7 +94,7 @@ export default function Settings() {
   const exportLog = () =>
     run('export', async () => {
       const path = await save({
-        defaultPath: `opcore-oneclick-support-${new Date().toISOString().slice(0, 10)}.log`,
+        defaultPath: `hackos-creator-support-${new Date().toISOString().slice(0, 10)}.log`,
         filters: [{ name: t('settings.logFile'), extensions: ['log', 'txt'] }],
       });
       if (!path) return null;
@@ -112,6 +113,7 @@ export default function Settings() {
     run('recovery', async () => {
       await api.clearRecoveryCache();
       useDeploy.getState().resetRecovery();
+      useInstaller.getState().reset();
       return t('settings.recoveryCleared');
     });
 
@@ -186,6 +188,13 @@ export default function Settings() {
             className="mt-2 inline-flex items-center gap-1 text-sm text-accent-fg hover:underline"
           >
             {t('settings.repo')} <ExternalLink size={11} aria-hidden />
+          </button>
+          <button
+            type="button"
+            onClick={() => void openExternal(UPSTREAM_URL)}
+            className="mt-1 flex items-center gap-1 text-left text-xs text-fg-3 hover:text-fg-2 hover:underline"
+          >
+            {t('settings.basedOn')} <ExternalLink size={11} aria-hidden />
           </button>
         </Section>
 

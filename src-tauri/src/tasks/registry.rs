@@ -87,7 +87,7 @@ impl TaskState {
 fn stall_threshold(kind: &str) -> Duration {
     match kind {
         "efi-build" => Duration::from_secs(10 * 60),
-        "recovery-download" => Duration::from_secs(5 * 60),
+        "recovery-download" | "installer-download" => Duration::from_secs(5 * 60),
         "hardware-scan" => Duration::from_secs(3 * 60),
         _ => Duration::from_secs(5 * 60),
     }

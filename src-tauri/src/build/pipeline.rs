@@ -13,6 +13,7 @@ use crate::domain::model::{
     BuildOptions, BuildPlan, CpuVendor, DeviceBus, HardwareProfile, PickerStyle, PlatformIdentity, ProfileNic,
     SsdtSource,
 };
+use crate::domain::nvidia_profile;
 use crate::domain::smbios_gen;
 use crate::error::AppError;
 use crate::services::artifacts::{self, OpenCorePackage};
@@ -25,7 +26,7 @@ use super::kexts::KextStage;
 use super::manifest::{self, BuildManifest};
 use super::progress::{Phase, ProgressSink, Reporter};
 use super::staging::{self, StagingDir};
-use super::{amd, blocking, is_plain_file_name, retention, ssdt, while_doing};
+use super::{amd, blocking, is_plain_file_name, retention, ssdt, validate, while_doing};
 
 /// Where and how to build. One build at a time per `builds_dir`: a new run
 /// removes staging directories it finds there.
@@ -70,7 +71,15 @@ pub async fn run(
         tracing::warn!(build = %build_id, issues = validation.issues.len(), "the new EFI has blocking validation issues");
     }
 
-    let Job { plan, warnings, .. } = job;
+    let Job { plan, mut warnings, .. } = job;
+    let installed_config = efi.join("OC").join(nvidia_profile::CONFIG_FILE);
+    if installed_config.is_file() {
+        let check = validate::validate_config_only(&installed_config, assembled.package.ocvalidate().as_deref()).await;
+        if !check.valid {
+            tracing::warn!(build = %build_id, issues = ?check.issues, "the config for the NVIDIA driver is not valid");
+            warnings.push(format!("{} did not pass validation; do not use it", nvidia_profile::CONFIG_FILE));
+        }
+    }
     let result = BuildResult {
         build_id: build_id.clone(),
         efi_path: build_dir.to_string_lossy().into_owned(),
@@ -432,7 +441,10 @@ impl Job<'_> {
         let oc = self.efi.join("OC");
         let kexts = self.plan.kexts.clone();
         let kexts_dir = oc.join("Kexts");
-        let entries: Vec<KernelAddEntry> = blocking(move || kernel_add::build_kernel_add(&kexts, &kexts_dir)).await?;
+        let entries: Vec<KernelAddEntry> = {
+            let dir = kexts_dir.clone();
+            blocking(move || kernel_add::build_kernel_add(&kexts, &dir)).await?
+        };
 
         let identity = self.identity(package).await?;
 
@@ -442,18 +454,20 @@ impl Job<'_> {
         let sample = std::fs::read(package.sample_plist()).map_err(|e| {
             AppError::new("SAMPLE_PLIST_MISSING", format!("OpenCore's Sample.plist cannot be read: {e}"))
         })?;
-        let config = config_writer::write_config(
-            &sample,
-            &ConfigInputs {
-                plan: &self.plan,
-                kernel_add: &entries,
-                identity: &identity,
-                ssdt_files: &ssdt_files,
-                driver_files: &driver_files,
-                tool_files: &tool_files,
-            },
-        )
-        .map_err(|e| {
+        let write = |plan: &BuildPlan, kernel_add: &[KernelAddEntry]| {
+            config_writer::write_config(
+                &sample,
+                &ConfigInputs {
+                    plan,
+                    kernel_add,
+                    identity: &identity,
+                    ssdt_files: &ssdt_files,
+                    driver_files: &driver_files,
+                    tool_files: &tool_files,
+                },
+            )
+        };
+        let config = write(&self.plan, &entries).map_err(|e| {
             // A newer OpenCore can drop or retype keys the plan sets.
             if package.version == kext_catalog::opencore_release().version || e.suggestion.is_some() {
                 e
@@ -467,6 +481,14 @@ impl Job<'_> {
         })?;
         let path = oc.join("config.plist");
         blocking(move || std::fs::write(&path, config).map_err(AppError::from)).await?;
+
+        if let Some(installed) = nvidia_profile::installed_plan(&self.plan) {
+            let kexts = installed.kexts.clone();
+            let entries = blocking(move || kernel_add::build_kernel_add(&kexts, &kexts_dir)).await?;
+            let config = write(&installed, &entries)?;
+            let path = oc.join(nvidia_profile::CONFIG_FILE);
+            blocking(move || std::fs::write(&path, config).map_err(AppError::from)).await?;
+        }
         Ok(identity)
     }
 

@@ -62,7 +62,7 @@ pub async fn save_support_log(
     let mut output = String::new();
 
     // System info header
-    output.push_str("=== OpCore-OneClick Support Log ===\n");
+    output.push_str("=== hackOS Creator Support Log ===\n");
     output.push_str(&format!("Session ID: {}\n", *SESSION_ID));
     output.push_str(&format!("Timestamp: {}\n", chrono::Utc::now().to_rfc3339()));
     output.push_str(&format!("Platform: {}\n", std::env::consts::OS));

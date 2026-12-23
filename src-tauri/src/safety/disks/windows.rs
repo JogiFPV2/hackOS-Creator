@@ -5,9 +5,12 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::{size_display, Verdict};
-use crate::contracts::{DiskInfo, PartitionInfo};
+use crate::contracts::{DiskInfo, InstallTarget, PartitionInfo};
 use crate::error::AppError;
 use crate::safety::device_path::windows_device_path;
+use crate::safety::flash_plan::{
+    INSTALLER_LABEL, INTERNAL_EFI_MB, INTERNAL_INSTALLER_MB, INTERNAL_RECOVERY_MB, RECOVERY_LABEL, VOLUME_LABEL,
+};
 
 /// One PowerShell run that returns every disk with nested partitions and
 /// volumes plus the host facts needed to recognise the system disk.
@@ -26,7 +29,8 @@ $media = @{}
 try { foreach ($dd in @(Get-CimInstance -ClassName Win32_DiskDrive -ErrorAction Stop)) { $media[[string]$dd.Index] = [string]$dd.MediaType } } catch {}
 $result = @(foreach ($d in @(Get-Disk)) {
   $parts = @()
-  try { $parts = @(Get-Partition -DiskNumber $d.Number -ErrorAction Stop) } catch {}
+  $partsRead = $true
+  try { $parts = @(Get-Partition -DiskNumber $d.Number -ErrorAction Stop) } catch { $partsRead = ([int]$d.NumberOfPartitions -eq 0) }
   [pscustomobject]@{
     Number = [int]$d.Number
     UniqueId = [string]$d.UniqueId
@@ -43,11 +47,19 @@ $result = @(foreach ($d in @(Get-Disk)) {
     IsReadOnly = [bool]$d.IsReadOnly
     OperationalStatus = [string](@($d.OperationalStatus) -join ',')
     MediaType = [string]$media[[string]$d.Number]
+    PartitionCount = [int]$d.NumberOfPartitions
+    PartitionsRead = [bool]$partsRead
     Partitions = @(foreach ($p in $parts) {
       $vol = $null
       try { $vol = Get-Volume -Partition $p -ErrorAction Stop } catch {}
       $letter = [string]$p.DriveLetter
       if ($letter -notmatch '^[A-Za-z]$') { $letter = '' }
+      $systemFiles = $false
+      if ($letter) {
+        foreach ($name in 'Windows\System32', 'EFI', 'bootmgr', 'boot', 'System\Library', 'etc') {
+          if (Test-Path -LiteralPath ($letter + ':\' + $name)) { $systemFiles = $true }
+        }
+      }
       [pscustomobject]@{
         Number = [int]$p.PartitionNumber
         DriveLetter = $letter
@@ -55,6 +67,8 @@ $result = @(foreach ($d in @(Get-Disk)) {
         GptType = [string]$p.GptType
         IsBoot = [bool]$p.IsBoot
         IsSystem = [bool]$p.IsSystem
+        IsActive = [bool]$p.IsActive
+        SystemFiles = $systemFiles
         FileSystem = $(if ($vol) { [string]$vol.FileSystem } else { '' })
         Label = $(if ($vol) { [string]$vol.FileSystemLabel } else { '' })
       }
@@ -97,9 +111,12 @@ struct RawDisk {
     partition_style: Value,
     is_boot: Option<bool>,
     is_system: Option<bool>,
+    is_offline: Option<bool>,
     is_read_only: Option<bool>,
     operational_status: Option<String>,
     media_type: Option<String>,
+    partition_count: Option<u32>,
+    partitions_read: Option<bool>,
     partitions: Value,
 }
 
@@ -112,6 +129,8 @@ struct RawPartition {
     gpt_type: Option<String>,
     is_boot: Option<bool>,
     is_system: Option<bool>,
+    is_active: Option<bool>,
+    system_files: Option<bool>,
     file_system: Option<String>,
     label: Option<String>,
 }
@@ -200,9 +219,81 @@ fn partition_style(value: &Value) -> Option<String> {
 
 const EXTERNAL_MEDIA: [&str; 2] = ["removable media", "external hard disk media"];
 
+/// Buses of disks built into a PC. Virtual disks, storage pools and network
+/// disks are never offered.
+const INTERNAL_BUSES: [&str; 6] = ["nvme", "sata", "ata", "sas", "scsi", "raid"];
+
+/// GPT type of the reserved partition Windows adds to its disks; it is empty.
+const MSR_GPT_TYPE: &str = "{e3c9e316-0b5c-4db8-817d-f92df00215ae}";
+/// File systems Windows can read, so the drive letter shows what is on them.
+const READABLE: [&str; 5] = ["ntfs", "refs", "exfat", "fat32", "fat"];
+
+/// The two or three partitions this app writes to an internal disk, and nothing else:
+/// writing again, also after a failed attempt, loses nothing.
+fn is_own_layout(parts: &[&RawPartition]) -> bool {
+    let own = |part: &RawPartition, size_mb: u64, label: &str| {
+        let found = part.label.as_deref().unwrap_or("").trim();
+        part.size == Some(size_mb * 1024 * 1024) && (found.is_empty() || found.eq_ignore_ascii_case(label))
+    };
+    let layout = [
+        (INTERNAL_EFI_MB, VOLUME_LABEL),
+        (INTERNAL_RECOVERY_MB, RECOVERY_LABEL),
+        (INTERNAL_INSTALLER_MB, INSTALLER_LABEL),
+    ];
+    !parts.is_empty()
+        && parts.len() <= layout.len()
+        && parts.iter().zip(layout).all(|(part, (size_mb, label))| own(part, size_mb, label))
+}
+
+/// An internal disk is offered only when nothing on it can be another system
+/// (Linux, macOS, a second Windows, boot files) and nothing is unknown.
+fn check_internal(raw: &RawDisk, parts: &[RawPartition], bus: &str, verdict: &mut Verdict) {
+    if bus == "raid" {
+        verdict.block("The disk controller is in RAID/RST mode, which macOS does not support; switch it to AHCI in the BIOS");
+    }
+    if raw.is_offline.unwrap_or(true) {
+        verdict.block("The disk is offline in Windows, so its contents cannot be checked");
+    }
+    if !raw.partitions_read.unwrap_or(false) || raw.partition_count.is_none_or(|count| count as usize != parts.len()) {
+        verdict.block("Some partitions of this disk could not be read");
+    }
+    if !parts.is_empty() && partition_style(&raw.partition_style).is_none() {
+        verdict.block("The partition table of this disk is not recognised");
+    }
+    let gpt_type = |part: &RawPartition| part.gpt_type.as_deref().unwrap_or("").trim().to_lowercase();
+    let used: Vec<&RawPartition> = parts.iter().filter(|p| gpt_type(p) != MSR_GPT_TYPE).collect();
+    let gpt = partition_style(&raw.partition_style).as_deref() == Some("gpt");
+    if gpt && is_own_layout(&used) {
+        return;
+    }
+    for part in used {
+        let number = part.number.unwrap_or(0);
+        if gpt && gpt_type(part) != BASIC_DATA_GPT_TYPE {
+            verdict.block(format!("Partition {number} belongs to another system or starts one (Linux, macOS, recovery or EFI)"));
+        } else if !READABLE.contains(&part.file_system.as_deref().unwrap_or("").trim().to_lowercase().as_str()) {
+            verdict.block(format!("Windows cannot read partition {number}; it may belong to Linux or macOS"));
+        } else if clean(&part.drive_letter).is_none() {
+            verdict.block(format!("Partition {number} has no drive letter, so its contents cannot be checked"));
+        } else if part.system_files.unwrap_or(true) || part.is_active.unwrap_or(false) {
+            verdict.block(format!("Partition {number} holds files of an operating system"));
+        }
+    }
+}
+
 /// Parse the inventory JSON. Only disks on an external bus are returned;
 /// system disks among them are flagged with the reason.
 pub fn parse_inventory(json: &str, host: &WindowsHost) -> Result<Vec<DiskInfo>, AppError> {
+    parse_disks(json, host, InstallTarget::Usb)
+}
+
+/// The disks built into this PC, for the layout with EFI and recovery
+/// partitions; see [`check_internal`]. A disk without a partition table must
+/// also be proven empty by the caller.
+pub fn parse_internal(json: &str, host: &WindowsHost) -> Result<Vec<DiskInfo>, AppError> {
+    parse_disks(json, host, InstallTarget::InternalDisk)
+}
+
+fn parse_disks(json: &str, host: &WindowsHost, target: InstallTarget) -> Result<Vec<DiskInfo>, AppError> {
     let inventory: Inventory = serde_json::from_str(json.trim())
         .map_err(|e| AppError::new("DISK_LIST_PARSE", format!("Unexpected Get-Disk output: {e}")))?;
     let system_drive = inventory
@@ -227,7 +318,11 @@ pub fn parse_inventory(json: &str, host: &WindowsHost) -> Result<Vec<DiskInfo>, 
         let media = raw.media_type.clone().unwrap_or_default().trim().to_lowercase();
         let external = matches!(bus.as_str(), "usb" | "sd" | "mmc")
             || (bus == "scsi" && EXTERNAL_MEDIA.contains(&media.as_str()));
-        if !external {
+        let wanted = match target {
+            InstallTarget::Usb => external,
+            InstallTarget::InternalDisk => !external && INTERNAL_BUSES.contains(&bus.as_str()),
+        };
+        if !wanted {
             continue;
         }
 
@@ -259,7 +354,7 @@ pub fn parse_inventory(json: &str, host: &WindowsHost) -> Result<Vec<DiskInfo>, 
                 verdict.system(format!("Holds a page file ({letter}:)"));
             }
             if host.app_drives.contains(&letter) {
-                verdict.system(format!("OpCore-OneClick runs from or stores its data on this disk ({letter}:)"));
+                verdict.system(format!("hackOS Creator runs from or stores its data on this disk ({letter}:)"));
             }
             if protected.contains(&letter) {
                 verdict.block(format!("Contains a BitLocker-encrypted volume ({letter}:); decrypt or format it in Windows first"));
@@ -267,6 +362,10 @@ pub fn parse_inventory(json: &str, host: &WindowsHost) -> Result<Vec<DiskInfo>, 
         }
         if raw.is_read_only.unwrap_or(false) {
             verdict.block("The disk is write-protected");
+        }
+
+        if target == InstallTarget::InternalDisk {
+            check_internal(&raw, &parts, &bus, &mut verdict);
         }
 
         let removable = media == "removable media" || matches!(bus.as_str(), "sd" | "mmc");
@@ -436,5 +535,106 @@ mod tests {
         assert_eq!(disks[0].partitions.len(), 1);
         assert!(disks[0].is_system_disk);
         assert!(disks[0].blocked_reason.as_deref().unwrap().contains("page file (P:)"));
+    }
+
+    /// Verdict for one internal SATA disk with the given partitions.
+    fn internal(disk: &str, partitions: &str) -> DiskInfo {
+        let json = format!(
+            r#"{{"SystemDrive":"C","PageFileDrives":[],"ProtectedDrives":["K"],"Disks":[{{"Number":1,"FriendlyName":"SSD","Size":256060514304,
+              "BusType":"SATA","MediaType":"Fixed hard disk media","IsBoot":false,"IsSystem":false,"IsOffline":false,"IsReadOnly":false,
+              "PartitionStyle":"GPT","PartitionsRead":true,{disk}"Partitions":[{partitions}]}}]}}"#
+        );
+        // serde keeps the last duplicate only for maps, so overrides replace the default.
+        let value: Value = serde_json::from_str(&json).unwrap();
+        let mut value = value;
+        let count = value["Disks"][0]["Partitions"].as_array().unwrap().len();
+        if value["Disks"][0].get("PartitionCount").is_none() {
+            value["Disks"][0]["PartitionCount"] = count.into();
+        }
+        let mut found = parse_internal(&value.to_string(), &WindowsHost::default()).unwrap();
+        assert_eq!(found.len(), 1);
+        found.remove(0)
+    }
+
+    const DATA: &str = r#"{"Number":2,"DriveLetter":"D","Size":200000000000,"GptType":"{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}","IsActive":false,"SystemFiles":false,"FileSystem":"NTFS","Label":"Games"}"#;
+    const MSR: &str = r#"{"Number":1,"DriveLetter":"","Size":16777216,"GptType":"{e3c9e316-0b5c-4db8-817d-f92df00215ae}","FileSystem":"","Label":""}"#;
+
+    #[test]
+    fn internal_disks_with_only_plain_data_are_offered() {
+        for (disk, parts) in [
+            (r#""PartitionStyle":"RAW","#, String::new()),
+            ("", String::new()),
+            ("", MSR.to_string()),
+            ("", format!("{MSR},{DATA}")),
+            (r#""PartitionStyle":"MBR","#, DATA.replace("{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}", "")),
+        ] {
+            let found = internal(disk, &parts);
+            assert!(!super::super::is_blocked(&found), "{parts}: {found:?}");
+        }
+    }
+
+    #[test]
+    fn internal_disks_with_another_system_are_blocked() {
+        let replaced = |from: &str, to: &str| {
+            assert!(DATA.contains(from));
+            DATA.replace(from, to)
+        };
+        let basic = "{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}";
+        for (disk, parts, reason) in [
+            // Linux: its own type, and ext4 inside a Windows data partition.
+            ("", replaced(basic, "{0fc63daf-8483-4772-8e79-3d69d8477de4}"), "belongs to another system"),
+            ("", replaced(r#""NTFS""#, r#""""#), "may belong to Linux"),
+            ("", replaced(r#""NTFS""#, r#""RAW""#), "may belong to Linux"),
+            // macOS, an EFI partition, Windows recovery.
+            ("", replaced(basic, "{7c3457ef-0000-11aa-aa11-00306543ecac}"), "belongs to another system"),
+            ("", replaced(basic, "{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}"), "belongs to another system"),
+            ("", replaced(basic, "{de94bba4-06d1-4d40-a16a-bfd50179d6ac}"), "belongs to another system"),
+            // A second Windows, an active MBR partition, an unknown flag.
+            ("", replaced(r#""SystemFiles":false"#, r#""SystemFiles":true"#), "files of an operating system"),
+            ("", replaced(r#""SystemFiles":false,"#, ""), "files of an operating system"),
+            (r#""PartitionStyle":"MBR","#, replaced(r#""IsActive":false"#, r#""IsActive":true"#), "files of an operating system"),
+            ("", replaced(r#""DriveLetter":"D""#, r#""DriveLetter":"""#), "no drive letter"),
+            ("", replaced(r#""DriveLetter":"D""#, r#""DriveLetter":"K""#), "BitLocker"),
+            // Contents that could not be read completely.
+            (r#""PartitionCount":3,"#, DATA.to_string(), "could not be read"),
+            (r#""PartitionsRead":false,"#, String::new(), "could not be read"),
+            (r#""IsOffline":true,"#, String::new(), "offline"),
+            (r#""PartitionStyle":"RAW","#, DATA.to_string(), "not recognised"),
+            (r#""BusType":"RAID","#, String::new(), "AHCI"),
+        ] {
+            let found = internal(disk, &parts);
+            assert!(found.blocked_reason.as_deref().is_some_and(|r| r.contains(reason)), "{reason}: {found:?}");
+        }
+        assert!(internal(r#""IsSystem":true,"#, "").is_system_disk);
+        assert!(internal("", &replaced(r#""DriveLetter":"D""#, r#""DriveLetter":"C""#)).is_system_disk);
+    }
+
+    #[test]
+    fn the_layout_of_this_app_can_be_written_again() {
+        let efi = r#"{"Number":1,"DriveLetter":"","Size":536870912,"GptType":"{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}","FileSystem":"FAT32","Label":"OPENCORE"}"#;
+        let recovery = r#"{"Number":2,"DriveLetter":"E","Size":10737418240,"GptType":"{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}","SystemFiles":false,"FileSystem":"FAT32","Label":"RECOVERY"}"#;
+        assert!(internal("", &format!("{efi},{recovery}")).blocked_reason.is_none());
+        // An attempt that stopped before formatting.
+        let raw = recovery.replace("FAT32", "").replace("RECOVERY", "");
+        assert!(internal("", &format!("{efi},{raw}")).blocked_reason.is_none());
+        // With the full installer.
+        let installer = r#"{"Number":3,"DriveLetter":"F","Size":21474836480,"GptType":"{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}","SystemFiles":false,"FileSystem":"exFAT","Label":"HACKOS"}"#;
+        assert!(internal("", &format!("{efi},{recovery},{installer}")).blocked_reason.is_none());
+        assert!(internal("", &format!("{efi},{recovery},{installer},{}", installer.replace("HACKOS", "DATA").replace("exFAT", "")))
+            .blocked_reason
+            .is_some());
+        // macOS was installed in the meantime.
+        let apfs = r#"{"Number":3,"DriveLetter":"","Size":200000000000,"GptType":"{7c3457ef-0000-11aa-aa11-00306543ecac}","FileSystem":"","Label":""}"#;
+        assert!(internal("", &format!("{efi},{recovery},{apfs}")).blocked_reason.is_some());
+        // Somebody else's EFI partition of the same size.
+        assert!(internal("", &efi.replace("OPENCORE", "SYSTEM")).blocked_reason.is_some());
+    }
+
+    #[test]
+    fn usb_and_internal_lists_do_not_overlap() {
+        let internal = parse_internal(FIXTURE, &WindowsHost::default()).unwrap();
+        let paths: Vec<_> = internal.iter().map(|d| d.device_path.as_str()).collect();
+        assert_eq!(paths, [r"\\.\PhysicalDrive0", r"\\.\PhysicalDrive7"]);
+        assert!(internal[0].is_system_disk);
     }
 }

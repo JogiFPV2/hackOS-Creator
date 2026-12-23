@@ -160,3 +160,78 @@ fn custom_map_replaces_the_default_and_port_limit_patch() {
             .any(|n| n.title == "Map the USB ports"));
     }
 }
+
+fn controller(device_id: &str, device: u32, ports: &[(u32, &str, u32)]) -> usb_map::UsbMapSelection {
+    usb_map::UsbMapSelection {
+        vendor_id: "8086".into(),
+        device_id: device_id.into(),
+        bus: 0,
+        device,
+        function: 0,
+        xhci: true,
+        ports: ports
+            .iter()
+            .map(|(index, speed, connector)| usb_map::UsbMapPort {
+                index: *index,
+                speed_class: speed.to_string(),
+                connector: *connector,
+            })
+            .collect(),
+    }
+}
+
+fn personality(info: &usb_map::UsbMapInfo, address: &str) -> plist::Dictionary {
+    let value = plist::Value::from_reader_xml(info.plist.as_bytes()).unwrap();
+    value.as_dictionary().unwrap()["IOKitPersonalities"].as_dictionary().unwrap()[address]
+        .as_dictionary()
+        .unwrap()
+        .clone()
+}
+
+#[test]
+fn generates_a_map_from_kept_ports() {
+    let info = usb_map::generate(&[
+        controller("7ae0", 20, &[(17, "usb3", 3), (1, "usb2", 3), (14, "usb2", 255)]),
+        controller("1138", 13, &[]),
+    ])
+    .unwrap();
+    assert_eq!((info.controllers, info.ports), (1, 3));
+    let entry = personality(&info, "0:20:0");
+    assert_eq!(entry["IOPCIPrimaryMatch"].as_string(), Some("0x7ae08086"));
+    let settings = entry["IOProviderMergeProperties"].as_dictionary().unwrap();
+    assert_eq!(settings["port-count"].as_data(), Some(&[17, 0, 0, 0][..]));
+    let ports = settings["ports"].as_dictionary().unwrap();
+    let port = |name: &str| {
+        let p = ports[name].as_dictionary().unwrap();
+        (p["port"].as_data().unwrap()[0], p["UsbConnector"].as_unsigned_integer().unwrap())
+    };
+    assert_eq!((port("HS01"), port("HS02"), port("SS01")), ((1, 3), (14, 255), (17, 3)));
+}
+
+#[test]
+fn equal_controllers_are_matched_by_address() {
+    let info = usb_map::generate(&[
+        controller("7ae0", 20, &[(1, "usb2", 0)]),
+        controller("7ae0", 21, &[(2, "usb2", 0)]),
+    ])
+    .unwrap();
+    assert_eq!(info.controllers, 2);
+    let entry = personality(&info, "0:21:0");
+    assert!(!entry.contains_key("IOPCIPrimaryMatch"));
+    assert_eq!(entry["IOPropertyMatch"].as_dictionary().unwrap()["pcidebug"].as_string(), Some("0:21:0"));
+}
+
+#[test]
+fn refuses_unusable_selections() {
+    let sixteen: Vec<_> = (1..=16).map(|n| (n, "usb2", 0)).collect();
+    for bad in [
+        controller("7ae0", 20, &[]),
+        controller("7ae0", 20, &sixteen),
+        controller("7ae0", 20, &[(1, "usb2", 0), (1, "usb2", 0)]),
+        controller("7ae0", 20, &[(0, "usb2", 0)]),
+        controller("7ae0", 20, &[(1, "usb2", 77)]),
+        controller("xyz", 20, &[(1, "usb2", 0)]),
+    ] {
+        assert_eq!(usb_map::generate(&[bad]).unwrap_err().code, "USB_MAP_INVALID");
+    }
+}

@@ -1,5 +1,6 @@
 import type { CpuPlatform, CpuVendor, MacOsVersion } from '../bridge/types';
 import type { Localized } from '../i18n/lang';
+import { TROUBLE_PL } from './troubleshoot.pl';
 
 export type TroubleCategory = 'boot' | 'install' | 'hardware' | 'usb' | 'post-install';
 
@@ -61,6 +62,7 @@ export const TROUBLESHOOTING: TroubleEntry[] = [
           'WhateverGreen debug boot-args such as -igfxdump help when you report the problem',
         ],
       },
+      pl: TROUBLE_PL['black-screen'],
       tr: {
         title: 'Açılıştan sonra siyah ekran veya görüntü yok',
         symptoms: [
@@ -109,6 +111,8 @@ export const TROUBLESHOOTING: TroubleEntry[] = [
           'Check the CPU platform in the Hardware step and rebuild; Booter quirks are chosen per platform',
           'AMD: make sure Kernel → Patch contains the AMD_Vanilla patches and the core count equals your physical cores',
           'Disable CSM, enable Above 4G decoding when available, and load the BIOS defaults before re-applying the checklist',
+          'Intel 12th gen and newer: turn VT-d off in the BIOS',
+          'With the BIOS set, rebuild with the next attempt in “Memory settings” on the Build step, one at a time',
           'Update the BIOS; old firmware is a common cause on some boards',
         ],
         advanced: [
@@ -116,6 +120,7 @@ export const TROUBLESHOOTING: TroubleEntry[] = [
           'The DEBUG OpenCore build (build option) writes a log to the EFI partition that shows the last step reached',
         ],
       },
+      pl: TROUBLE_PL.exitbs,
       tr: {
         title: '[EB|#LOG:EXITBS:START] veya “End RandomSeed” satırında takılma',
         symptoms: [
@@ -133,6 +138,8 @@ export const TROUBLESHOOTING: TroubleEntry[] = [
           'Donanım adımında işlemci platformunu kontrol edip yeniden derleyin; Booter ayarları platforma göre seçilir',
           'AMD: Kernel → Patch bölümünde AMD_Vanilla yamalarının olduğundan ve çekirdek sayısının fiziksel çekirdek sayınıza eşit olduğundan emin olun',
           "CSM'yi kapatın, varsa Above 4G decoding'i açın ve kontrol listesini yeniden uygulamadan önce BIOS varsayılanlarını yükleyin",
+          "Intel 12. nesil ve sonrası: BIOS'ta VT-d'yi kapatın",
+          'BIOS ayarları doğruysa Derleme adımındaki “Bellek ayarları” denemelerini tek tek uygulayıp yeniden derleyin',
           "BIOS'u güncelleyin; bazı kartlarda eski firmware sık görülen bir nedendir",
         ],
         advanced: [
@@ -162,6 +169,7 @@ export const TROUBLESHOOTING: TroubleEntry[] = [
           '300-series and newer Intel boards need SSDT-AWAC or SSDT-RTC0; check the SSDT list on the Review step',
         ],
       },
+      pl: TROUBLE_PL['pci-config'],
       tr: {
         title: '“PCI Configuration Begin” satırında takılma',
         symptoms: ['Ayrıntılı çıktı “[ PCI configuration begin ]” satırında duruyor', 'Açılış dakikalarca yeni bir çıktı vermeden bekliyor'],
@@ -201,6 +209,7 @@ export const TROUBLESHOOTING: TroubleEntry[] = [
           'macOS 26: a UTBMap.kext needs USBToolBox.kext 1.2.0 or newer; a native USBMap.kext needs the new per-port keys (usb-port-number / usb-port-type)',
         ],
       },
+      pl: TROUBLE_PL['root-device'],
       tr: {
         title: '“Waiting for Root Device” veya yasak işareti',
         symptoms: ['Ayrıntılı çıktı “Still waiting for root device” ile bitiyor', 'Yükleyici yerine üzeri çizili bir daire görünüyor'],
@@ -240,6 +249,7 @@ export const TROUBLESHOOTING: TroubleEntry[] = [
           'Keep ApECID at 0 until macOS is installed and updated',
         ],
       },
+      pl: TROUBLE_PL['security-violation'],
       tr: {
         title: 'OCB: LoadImage failed - Security Violation',
         symptoms: [
@@ -283,6 +293,7 @@ export const TROUBLESHOOTING: TroubleEntry[] = [
         ],
         advanced: ['As a last resort calculate a working slide value from the OpenCore memory map and add slide=N to the boot-args'],
       },
+      pl: TROUBLE_PL['memory-allocation'],
       tr: {
         title: 'Bellek ayırma hataları (OCABC)',
         symptoms: [
@@ -320,6 +331,7 @@ export const TROUBLESHOOTING: TroubleEntry[] = [
           'Use the ControlMsrE2 tool shipped with OpenCore to check whether CFG Lock is really off',
         ],
       },
+      pl: TROUBLE_PL['cfg-lock'],
       tr: {
         title: 'CFG Lock kaynaklı erken yeniden başlama veya panik',
         symptoms: ['Açılışın çok başında yeniden başlama veya kernel panic', 'Panik mesajında xcpm, MSR 0xE2 veya AppleIntelCPUPowerManagement geçiyor'],
@@ -353,6 +365,7 @@ export const TROUBLESHOOTING: TroubleEntry[] = [
         ],
         advanced: ['Hybrid CPUs: Kernel → Quirks → ProvideCurrentCpuInfo must be on and Kernel → Emulate must spoof a supported CPU'],
       },
+      pl: TROUBLE_PL['kernel-panic'],
       tr: {
         title: 'Açılışta kernel panic',
         symptoms: ['Ekranı “panic” içeren yazılar kaplıyor ve bilgisayar yeniden başlıyor', 'Panik kaydındaki geri izlemede bir kext adı geçiyor'],
@@ -392,6 +405,7 @@ export const TROUBLESHOOTING: TroubleEntry[] = [
           'Use a supported AMD graphics card (for example RX 580 or RX 6600); the integrated graphics cannot be used',
         ],
       },
+      pl: TROUBLE_PL['alder-lake'],
       tr: {
         title: 'Alder Lake / Raptor Lake: E-çekirdekler ve hibrit işlemciler',
         symptoms: [
@@ -423,6 +437,7 @@ export const TROUBLESHOOTING: TroubleEntry[] = [
           'Keep the AMD_Vanilla patches with the matching core count',
         ],
       },
+      pl: TROUBLE_PL['amd-cpur'],
       tr: {
         title: 'AMD B550 / A520 kartlar: SSDT-CPUR',
         symptoms: ['B550 veya A520 kartlarda açılışın başında donma veya panik', 'B550/A520 kartta BIOS güncellemesinden sonra açılış durdu'],
@@ -457,6 +472,7 @@ export const TROUBLESHOOTING: TroubleEntry[] = [
           'Try again later or on another network',
         ],
       },
+      pl: TROUBLE_PL['recovery-server'],
       tr: {
         title: '“The recovery server could not be contacted” hatası',
         symptoms: [
@@ -506,6 +522,7 @@ export const TROUBLESHOOTING: TroubleEntry[] = [
           'If you depend on any of these, install macOS 15 Sequoia instead',
         ],
       },
+      pl: TROUBLE_PL.tahoe,
       tr: {
         title: 'macOS 26 Tahoe: bilinen kısıtlamalar',
         symptoms: [
@@ -552,6 +569,7 @@ export const TROUBLESHOOTING: TroubleEntry[] = [
           'Check System Information → PCI / USB to confirm that macOS sees the card',
         ],
       },
+      pl: TROUBLE_PL['no-wifi'],
       tr: {
         title: 'Wi-Fi çalışmıyor',
         symptoms: ['Sistem Ayarları\'nda Wi-Fi yok', 'Kart algılanmıyor', 'Ağlar görünüyor ama bağlanılamıyor'],
@@ -590,6 +608,7 @@ export const TROUBLESHOOTING: TroubleEntry[] = [
           'Restart the audio service with “sudo killall coreaudiod”',
         ],
       },
+      pl: TROUBLE_PL['no-audio'],
       tr: {
         title: 'Ses çıkışı yok',
         symptoms: ['Ses ayarlarında çıkış aygıtı yok', 'Aygıt listede ama ses gelmiyor', 'Yalnızca HDMI/DisplayPort sesi çalışıyor'],
@@ -629,6 +648,7 @@ export const TROUBLESHOOTING: TroubleEntry[] = [
           'USB dongles: most CSR and Realtek dongles do not work; Broadcom BCM20702-based ones work with BrcmPatchRAM',
         ],
       },
+      pl: TROUBLE_PL['no-bluetooth'],
       tr: {
         title: 'Bluetooth çalışmıyor',
         symptoms: ["Sistem Ayarları'nda Bluetooth yok", 'Aygıtlar eşleşiyor ama bağlantı sürekli kopuyor'],
@@ -676,6 +696,7 @@ export const TROUBLESHOOTING: TroubleEntry[] = [
           'macOS 26: USBToolBox maps (UTBMap.kext) work unchanged with USBToolBox.kext 1.2.0 or newer; a native USBMap.kext needs both the old and the new port keys',
         ],
       },
+      pl: TROUBLE_PL.usb,
       tr: {
         title: 'USB portları eksik veya kararsız',
         symptoms: [
@@ -722,6 +743,7 @@ export const TROUBLESHOOTING: TroubleEntry[] = [
           'Remove Optane drives or disable Optane acceleration',
         ],
       },
+      pl: TROUBLE_PL.storage,
       tr: {
         title: 'NVMe ve depolama sorunları',
         symptoms: ['Disk yükleyicide görünmüyor', 'IONVMeFamily içeren kernel panic', 'Rastgele donmalar veya çok yavaş disk erişimi'],
@@ -759,6 +781,7 @@ export const TROUBLESHOOTING: TroubleEntry[] = [
         ],
         advanced: ['A “customer code” error has to be resolved with Apple support'],
       },
+      pl: TROUBLE_PL.iservices,
       tr: {
         title: 'iMessage, FaceTime veya App Store girişi başarısız',
         symptoms: ['Mesajlar veya FaceTime giriş yapılamadı diyor', 'App Store indirmeleri başarısız oluyor'],
@@ -797,6 +820,7 @@ export const TROUBLESHOOTING: TroubleEntry[] = [
           'AMD: power management works natively with the AMD_Vanilla patches; AMDRyzenCPUPowerManagement is an optional, unmaintained monitoring kext',
         ],
       },
+      pl: TROUBLE_PL['cpu-power'],
       tr: {
         title: 'İşlemci güç yönetimi',
         symptoms: ['İşlemci sürekli tam hızda çalışıyor', 'Dizüstülerde pil hızlı bitiyor', 'Boştayken yüksek sıcaklıklar'],

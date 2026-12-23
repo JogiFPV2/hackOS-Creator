@@ -826,7 +826,7 @@ mod tests {
 
     #[test]
     fn reads_stop_after_the_limit() {
-        let dir = std::env::temp_dir().join(format!("oneclick-acpi-read-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("hackos-acpi-read-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("temp dir");
         let file = dir.join("SSDT9.aml");
         std::fs::write(&file, vec![0x5Au8; 100]).expect("write");

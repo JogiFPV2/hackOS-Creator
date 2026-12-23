@@ -11,7 +11,7 @@ If you found a security issue, please report it privately.
 
 Preferred route:
 
-- Open a [GitHub Security Advisory draft](https://github.com/redpersongpt/OpCore-OneClick/security/advisories/new) for this repository
+- Open a [GitHub Security Advisory draft](https://github.com/JogiFPV2/hackOS-Creator/security/advisories/new) for this repository
 
 If that is not available, contact the maintainer through GitHub and include:
 
@@ -48,7 +48,7 @@ Releases from 6.0.0 on include a `SHA256SUMS.txt` and a build provenance attesta
 
 ```bash
 sha256sum -c SHA256SUMS.txt --ignore-missing
-gh attestation verify <downloaded file> -R redpersongpt/OpCore-OneClick
+gh attestation verify <downloaded file> -R JogiFPV2/hackOS-Creator
 ```
 
 ## Response Expectations

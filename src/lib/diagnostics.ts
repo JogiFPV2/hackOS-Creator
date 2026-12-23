@@ -17,7 +17,7 @@ export async function collectDiagnostics(input: DiagnosticsInput, logLines = 40)
   ]);
   const { info, profile, report, result } = input;
   const lines = [
-    `OpCore-OneClick ${info ? `v${info.version} (OpenCore ${info.opencoreVersion}, ${info.hostOs}/${info.arch})` : ''}`,
+    `hackOS Creator ${info ? `v${info.version} (OpenCore ${info.opencoreVersion}, ${info.hostOs}/${info.arch})` : ''}`,
     `Session: ${session}`,
     profile
       ? `CPU: ${profile.cpu.name} [${profile.cpu.platform}] ${profile.cpu.cores}C · ${profile.formFactor} · source=${profile.source}`

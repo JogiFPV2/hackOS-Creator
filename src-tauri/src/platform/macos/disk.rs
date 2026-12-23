@@ -128,7 +128,7 @@ async fn volume_root(whole: &str) -> Result<PathBuf, AppError> {
 
 /// The disk at `device` as listed now: selectable and the one the user confirmed.
 async fn confirmed_disk(device: &str) -> Result<DiskInfo, AppError> {
-    let disk = crate::platform::disk_info(device).await?;
+    let disk = crate::platform::disk_info(device, crate::contracts::InstallTarget::Usb).await?;
     if disks::is_blocked(&disk) {
         return Err(AppError::new("DISK_BLOCKED", disk.blocked_reason.clone().unwrap_or_else(|| "This disk cannot be erased".into())));
     }
@@ -137,6 +137,12 @@ async fn confirmed_disk(device: &str) -> Result<DiskInfo, AppError> {
 }
 
 pub async fn flash(job: &FlashJob, progress: FlashProgressFn<'_>, cancel: &CancellationToken) -> Result<(), AppError> {
+    if job.target != crate::contracts::InstallTarget::Usb {
+        return Err(AppError::new("UNSUPPORTED_PLATFORM", "Internal disks can be prepared on Windows only"));
+    }
+    if job.installer_source.is_some() {
+        return Err(AppError::new("UNSUPPORTED_PLATFORM", "The offline installer can only be written on Windows"));
+    }
     validate_macos_disk(&job.device)?;
     let whole = job.device.trim_start_matches("/dev/").to_string();
     let with_recovery = job.recovery_source.is_some();

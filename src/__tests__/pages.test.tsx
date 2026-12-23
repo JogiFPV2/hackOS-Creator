@@ -21,8 +21,11 @@ const api = vi.hoisted(() => ({
   buildEfi: vi.fn(),
   checkPrivileges: vi.fn(),
   listUsbDevices: vi.fn(),
+  listInternalDisks: vi.fn(),
   installerMinimumDiskBytes: vi.fn(),
   getCachedRecoveryInfo: vi.fn(),
+  getCachedInstallerInfo: vi.fn(),
+  downloadInstaller: vi.fn(),
   flashPrepareConfirmation: vi.fn(),
   flashUsb: vi.fn(),
   taskCancel: vi.fn(),
@@ -193,7 +196,7 @@ describe('Scan page: where the scan ran', () => {
     useWizard.getState().complete('welcome');
     renderEn(<Scan />);
     expect(await screen.findByText('The ACPI tables could not be read')).toBeInTheDocument();
-    expect(screen.getByText('sudo -EH opcore-oneclick')).toBeInTheDocument();
+    expect(screen.getByText('sudo -EH hackos-creator')).toBeInTheDocument();
     expect(screen.getByText('xhost +si:localuser:root')).toBeInTheDocument();
     expect(useWizard.getState().step).toBe('scan');
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
@@ -322,7 +325,7 @@ describe('Settings', () => {
     useApp.setState({
       settingsOpen: true,
       info: { version: '5.1.0', opencoreVersion: '1.0.8', hostOs: 'windows', arch: 'x86_64' },
-      update: { current: '5.1.0', latest: '5.2.0', updateAvailable: true, url: 'https://github.com/redpersongpt/OpCore-OneClick/releases/tag/v5.2.0', notes: null },
+      update: { current: '5.1.0', latest: '5.2.0', updateAvailable: true, url: 'https://github.com/JogiFPV2/hackOS-Creator/releases/tag/v5.2.0', notes: null },
     });
   });
 
@@ -339,7 +342,7 @@ describe('Settings', () => {
     renderEn(<Settings />);
     fireEvent.click(await screen.findByRole('button', { name: 'Open the release page' }));
     await waitFor(() =>
-      expect(shell.open).toHaveBeenCalledWith('https://github.com/redpersongpt/OpCore-OneClick/releases/tag/v5.2.0'),
+      expect(shell.open).toHaveBeenCalledWith('https://github.com/JogiFPV2/hackOS-Creator/releases/tag/v5.2.0'),
     );
   });
 
@@ -372,7 +375,7 @@ describe('Settings', () => {
     expect(screen.getByText(/each download uses the SHA-256 recorded in this version/)).toBeInTheDocument();
     fireEvent.click(toggle);
     expect(useBuild.getState().draft.useLatestReleases).toBe(true);
-    expect(window.localStorage.getItem('oneclick.useLatestReleases')).toBe('true');
+    expect(window.localStorage.getItem('hackos.useLatestReleases')).toBe('true');
     // "Start over" keeps the preference.
     resetAll();
     expect(useBuild.getState().draft.useLatestReleases).toBe(true);
@@ -454,6 +457,9 @@ describe('Deploy page', () => {
       disk({ devicePath: '/dev/sda', model: 'System SSD', vendor: null, isSystemDisk: true, sizeDisplay: '512.1 GB', sizeBytes: 512_110_190_592 }),
       disk({}),
     ]);
+    api.getCachedInstallerInfo.mockResolvedValue({
+      supported: true, available: false, version: '15', productVersion: null, build: null, sizeBytes: null,
+    });
     api.getCachedRecoveryInfo.mockResolvedValue(
       recoveryReady
         ? { available: true, version: '15', dmgPath: '/r/BaseSystem.dmg', chunklistPath: '/r/BaseSystem.chunklist', sizeBytes: 900_000_000, verified: true }
@@ -469,9 +475,37 @@ describe('Deploy page', () => {
     ]);
     renderEn(<Deploy />);
     await waitFor(() => expect(screen.getByRole('radio', { name: /Small/ })).toBeDisabled());
-    expect(api.installerMinimumDiskBytes).toHaveBeenCalledWith('/tmp/build/b1', '15');
+    expect(api.installerMinimumDiskBytes).toHaveBeenCalledWith('/tmp/build/b1', '15', false, 'usb');
     fireEvent.click(screen.getByRole('radio', { name: /Travel/ }));
     expect(screen.getByRole('button', { name: 'Write USB drive…' })).toBeEnabled();
+  });
+
+  it('writes the full installer only after it was downloaded', async () => {
+    setup(true);
+    api.flashPrepareConfirmation.mockRejectedValue({ code: 'TEST', message: 'stop here' });
+    api.downloadInstaller.mockResolvedValue({
+      supported: true, available: true, version: '15', productVersion: '15.7.3', build: '24G419', sizeBytes: 15_000_000_000,
+    });
+    renderEn(<Deploy />);
+    fireEvent.click(await screen.findByRole('radio', { name: /SanDisk Ultra/ }));
+    fireEvent.click(await screen.findByRole('switch', { name: /Add the full/ }));
+    expect(screen.getByRole('button', { name: 'Write USB drive…' })).toBeDisabled();
+    expect(screen.getByText(/Download the full installer first/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Download the full installer' }));
+    expect(await screen.findByText(/macOS 15\.7\.3 \(24G419\)/)).toBeInTheDocument();
+    await waitFor(() => expect(api.installerMinimumDiskBytes).toHaveBeenLastCalledWith('/tmp/build/b1', '15', true, 'usb'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Write USB drive…' }));
+    expect(api.flashPrepareConfirmation).toHaveBeenCalledWith('/dev/sdb', '/tmp/build/b1', '15', true, 'usb');
+  });
+
+  it('hides offline installation where the backend cannot write it', async () => {
+    setup(true);
+    api.getCachedInstallerInfo.mockResolvedValue({
+      supported: false, available: false, version: '15', productVersion: null, build: null, sizeBytes: null,
+    });
+    renderEn(<Deploy />);
+    await screen.findByRole('radio', { name: /SanDisk Ultra/ });
+    expect(screen.queryByText('Installation without internet')).toBeNull();
   });
 
   it('needs the recovery for the built target before writing', async () => {
@@ -491,6 +525,8 @@ describe('Deploy page', () => {
       diskDisplay: '/dev/sdb (SanDisk Ultra)',
       efiHash: 'h',
       recovery: '15',
+      offline: false,
+      target: 'usb' as const,
     });
     api.flashUsb.mockResolvedValue(undefined);
     renderEn(<Deploy />);
@@ -500,7 +536,7 @@ describe('Deploy page', () => {
     fireEvent.click(screen.getByRole('radio', { name: /SanDisk Ultra/ }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Write USB drive…' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Write USB drive…' }));
-    expect(api.flashPrepareConfirmation).toHaveBeenCalledWith('/dev/sdb', '/tmp/build/b1', '15');
+    expect(api.flashPrepareConfirmation).toHaveBeenCalledWith('/dev/sdb', '/tmp/build/b1', '15', false, 'usb');
 
     const input = await screen.findByLabelText(/type the drive size/);
     const erase = screen.getByRole('button', { name: 'Erase and write' });
@@ -509,9 +545,9 @@ describe('Deploy page', () => {
     // The confirm button unlocks after a short cool-down.
     await waitFor(() => expect(screen.getByRole('button', { name: 'Erase and write' })).toBeEnabled(), { timeout: 4000 });
     fireEvent.click(screen.getByRole('button', { name: 'Erase and write' }));
-    await waitFor(() => expect(api.flashUsb).toHaveBeenCalledWith('/dev/sdb', '/tmp/build/b1', 'tok', '15'));
+    await waitFor(() => expect(api.flashUsb).toHaveBeenCalledWith('/dev/sdb', '/tmp/build/b1', 'tok', '15', false, 'usb'));
     await waitFor(() => expect(useDeploy.getState().flashStatus).toBe('done'));
-    expect(await screen.findByText('USB drive ready')).toBeInTheDocument();
+    expect(await screen.findByText('Drive ready')).toBeInTheDocument();
   });
 
   it('asks for the device name when two drives have the same size', async () => {
@@ -524,6 +560,8 @@ describe('Deploy page', () => {
       diskDisplay: '/dev/sdc (SanDisk Cruzer)',
       efiHash: 'h',
       recovery: '15',
+      offline: false,
+      target: 'usb' as const,
     });
     renderEn(<Deploy />);
     fireEvent.click(await screen.findByRole('radio', { name: /SanDisk Cruzer/ }));
@@ -539,13 +577,63 @@ describe('Deploy page', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Erase and write' })).toBeEnabled());
   });
 
+  it.each([false, true])('prepares an internal disk only after its model and size were typed (full installer: %s)', async (offline) => {
+    setup(true);
+    api.getCachedInstallerInfo.mockResolvedValue({
+      supported: true, available: true, version: '15', productVersion: '15.7.3', build: '24G419', sizeBytes: 15_000_000_000,
+    });
+    useApp.setState({ info: { version: '0.1.0', opencoreVersion: '1.0.8', hostOs: 'windows', arch: 'x86_64' } });
+    const target = disk({
+      devicePath: '\\\\.\\PhysicalDrive2', model: 'WD Blue SA510', vendor: null, transport: 'sata', removable: false,
+      sizeBytes: 500_000_000_000, sizeDisplay: '500.0 GB',
+    });
+    api.listInternalDisks.mockResolvedValue([
+      target,
+      disk({ devicePath: '\\\\.\\PhysicalDrive1', model: 'Linux SSD', vendor: null, sizeBytes: 256_000_000_000, sizeDisplay: '256.0 GB',
+        blockedReason: 'Windows cannot read partition 2; it may belong to Linux or macOS' }),
+    ]);
+    api.flashPrepareConfirmation.mockResolvedValue({
+      token: 'tok', device: target.devicePath, expiresAt: Date.now() + 300_000, diskDisplay: 'x', efiHash: 'h',
+      recovery: '15', offline, target: 'internal_disk' as const,
+    });
+    api.flashUsb.mockResolvedValue(undefined);
+    renderEn(<Deploy />);
+    fireEvent.click(await screen.findByRole('radio', { name: /^USB drive/ }));
+    fireEvent.click(await screen.findByRole('radio', { name: /SanDisk Ultra/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Separate internal disk/ }));
+    // The USB drives and the choice between them are gone; Recovery is not optional.
+    expect(await screen.findByRole('radio', { name: /Linux SSD.*Partition|Linux SSD/ })).toBeDisabled();
+    expect(screen.getByText('Windows cannot read partition 2; it may belong to Linux or macOS.')).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /SanDisk Ultra/ })).toBeNull();
+    const full = await screen.findByRole('switch');
+    expect(full).toHaveAccessibleName(/Add the full/);
+    if (offline) fireEvent.click(full);
+    expect(useDeploy.getState().selected).toBeNull();
+
+    fireEvent.click(screen.getByRole('radio', { name: /WD Blue/ }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Prepare the disk…' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Prepare the disk…' }));
+    expect(api.flashPrepareConfirmation).toHaveBeenCalledWith(target.devicePath, '/tmp/build/b1', '15', offline, 'internal_disk');
+    expect((await screen.findAllByText(/HACKOS partition/, undefined, { timeout: 1000 }).catch(() => [])).length).toBe(offline ? 1 : 0);
+    fireEvent.change(await screen.findByLabelText(/type the drive size/), { target: { value: '500.0 GB' } });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 2600));
+    });
+    expect(screen.getByRole('button', { name: 'Erase and write' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/type the model/), { target: { value: 'wd blue sa510' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Erase and write' }));
+    await waitFor(() => expect(api.flashUsb).toHaveBeenCalledWith(target.devicePath, '/tmp/build/b1', 'tok', '15', offline, 'internal_disk'));
+    await waitFor(() => expect(useDeploy.getState()).toMatchObject({ flashed: true, flashedPlace: 'internal_disk' }));
+  });
+
   it('never shows a confirmation issued for another drive', async () => {
     setup(true);
     renderEn(<Deploy />);
     fireEvent.click(await screen.findByRole('radio', { name: /SanDisk Ultra/ }));
     act(() => {
       useDeploy.setState({
-        confirmation: { token: 'tok', device: '/dev/sdz', expiresAt: Date.now() + 300_000, diskDisplay: 'x', efiHash: 'h', recovery: '15' },
+        confirmation: { token: 'tok', device: '/dev/sdz', expiresAt: Date.now() + 300_000, diskDisplay: 'x', efiHash: 'h', recovery: '15', offline: false,
+      target: 'usb' as const },
       });
     });
     expect(screen.queryByRole('button', { name: 'Erase and write' })).toBeNull();
@@ -558,7 +646,7 @@ describe('error panel', () => {
     message: 'Writing a USB drive needs administrator rights',
     severity: 'error' as const,
     recoverable: false,
-    suggestion: 'Close OpCore-OneClick and start it again with "Run as administrator".',
+    suggestion: 'Close hackOS Creator and start it again with "Run as administrator".',
     context: null,
   };
 

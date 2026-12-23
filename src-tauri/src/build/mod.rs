@@ -112,7 +112,7 @@ mod tests {
 
     #[tokio::test]
     async fn guarded_turns_async_panics_into_errors() {
-        let staging = std::env::temp_dir().join(format!("oneclick-guarded-{}", uuid::Uuid::new_v4().simple()));
+        let staging = std::env::temp_dir().join(format!("hackos-guarded-{}", uuid::Uuid::new_v4().simple()));
         let err = guarded::<()>(async {
             let dir = staging::StagingDir::create(&staging, &staging::new_build_id())?;
             tokio::task::yield_now().await;

@@ -53,7 +53,7 @@ const READ_TIMEOUT: Duration = Duration::from_secs(60);
 const QUERY_TIMEOUT: Duration = Duration::from_secs(60);
 const QUERY_ATTEMPTS: u32 = 4;
 /// Consecutive failed attempts without new data before giving up.
-const DOWNLOAD_RETRIES: u32 = 6;
+pub(crate) const DOWNLOAD_RETRIES: u32 = 6;
 /// Fresh session + query rounds (asset tokens expire after 45 minutes).
 const TOKEN_REFRESHES: u32 = 8;
 const MAX_CHUNKLIST_BYTES: u64 = 1 << 20;
@@ -66,10 +66,10 @@ const PROGRESS_INTERVAL: Duration = Duration::from_millis(250);
 static DOWNLOADING: AtomicBool = AtomicBool::new(false);
 
 /// Held while a download runs (or the cache is being cleared).
-struct DownloadGuard;
+pub(crate) struct DownloadGuard;
 
 impl DownloadGuard {
-    fn acquire() -> Option<Self> {
+    pub(crate) fn acquire() -> Option<Self> {
         DOWNLOADING.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).ok().map(|_| DownloadGuard)
     }
 }
@@ -85,7 +85,7 @@ pub(crate) fn download_in_progress() -> bool {
     DOWNLOADING.load(Ordering::SeqCst)
 }
 
-fn busy_downloading() -> AppError {
+pub(crate) fn busy_downloading() -> AppError {
     AppError::new("RECOVERY_IN_PROGRESS", "A macOS recovery image is already being downloaded").recoverable()
 }
 
@@ -210,7 +210,7 @@ fn retry_after(headers: &HeaderMap) -> Option<Duration> {
 }
 
 /// Largest chunk boundary that is not past `offset`.
-fn chunk_floor(list: &Chunklist, offset: u64) -> u64 {
+pub(crate) fn chunk_floor(list: &Chunklist, offset: u64) -> u64 {
     let mut boundary = 0u64;
     for chunk in &list.chunks {
         let next = boundary + u64::from(chunk.size);
@@ -261,7 +261,7 @@ pub struct FetchEvent {
 pub type FetchEvents<'a> = &'a mut (dyn FnMut(FetchEvent) + Send);
 
 /// How a download attempt ended.
-enum Failure {
+pub(crate) enum Failure {
     /// Transient (network, server error, corrupt chunk): try again.
     Retry(AppError),
     /// The asset token or URL went stale: query Apple again.
@@ -292,7 +292,7 @@ enum QueryOutcome {
 }
 
 /// Await `future`, giving up when the task is cancelled.
-async fn cancellable<F: Future>(cancel: &CancellationToken, future: F) -> Result<F::Output, AppError> {
+pub(crate) async fn cancellable<F: Future>(cancel: &CancellationToken, future: F) -> Result<F::Output, AppError> {
     tokio::pin!(future);
     loop {
         cancel.check()?;
@@ -303,12 +303,12 @@ async fn cancellable<F: Future>(cancel: &CancellationToken, future: F) -> Result
     }
 }
 
-async fn pause(cancel: &CancellationToken, duration: Duration) -> Result<(), AppError> {
+pub(crate) async fn pause(cancel: &CancellationToken, duration: Duration) -> Result<(), AppError> {
     cancellable(cancel, tokio::time::sleep(duration)).await
 }
 
 /// reqwest error with its whole cause chain.
-fn network_error(what: &str, error: reqwest::Error) -> AppError {
+pub(crate) fn network_error(what: &str, error: reqwest::Error) -> AppError {
     let mut message = error.to_string();
     let mut source = std::error::Error::source(&error);
     while let Some(cause) = source {
@@ -331,13 +331,13 @@ fn network_error(what: &str, error: reqwest::Error) -> AppError {
         .with_suggestion("Check the internet connection and try again; the download continues where it stopped.")
 }
 
-fn http_error(what: &str, status: StatusCode) -> AppError {
+pub(crate) fn http_error(what: &str, status: StatusCode) -> AppError {
     AppError::new("APPLE_HTTP_ERROR", format!("{what}: HTTP {}", status.as_u16()))
         .recoverable()
         .with_context(serde_json::json!({ "status": status.as_u16() }))
 }
 
-fn io_error(what: &str, error: std::io::Error) -> AppError {
+pub(crate) fn io_error(what: &str, error: std::io::Error) -> AppError {
     if payload::is_disk_full(&error) {
         AppError::new("DISK_FULL", format!("{what}: the disk is full")).with_suggestion("Free up some disk space and try again.")
     } else {
@@ -345,7 +345,7 @@ fn io_error(what: &str, error: std::io::Error) -> AppError {
     }
 }
 
-async fn blocking<T: Send + 'static>(job: impl FnOnce() -> Result<T, AppError> + Send + 'static) -> Result<T, AppError> {
+pub(crate) async fn blocking<T: Send + 'static>(job: impl FnOnce() -> Result<T, AppError> + Send + 'static) -> Result<T, AppError> {
     tokio::task::spawn_blocking(job).await.map_err(|e| AppError::new("INTERNAL_ERROR", e.to_string()))?
 }
 
@@ -572,143 +572,157 @@ impl RecoveryClient {
             None => list.verify_signature(),
         }
     }
+}
 
-    /// Download the DMG from `offset` (a verified chunk boundary) to the end,
-    /// checking every chunk as it arrives. On failure the file is cut back to
-    /// its verified length, so the next attempt can resume from there.
-    async fn download_image(
-        &self,
-        image: &ResolvedImage,
-        part: &Path,
-        list: &Chunklist,
-        offset: u64,
-        events: FetchEvents<'_>,
-        cancel: &CancellationToken,
-    ) -> Result<(), Failure> {
-        let total = list.total_size();
-        let offset = chunk_floor(list, offset);
-        if offset >= total {
-            return Ok(());
-        }
-        events(FetchEvent { phase: "downloading", downloaded: offset, total: Some(total) });
-        let mut request = self.http.get(&image.info.image_url).header(COOKIE, format!("AssetToken={}", image.info.image_token));
-        if offset > 0 {
-            request = request.header(RANGE, format!("bytes={offset}-"));
-        }
-        let mut response = cancellable(cancel, request.send())
-            .await?
-            .map_err(|e| Failure::Retry(network_error("Downloading the recovery image", e)))?;
-        let status = response.status();
-        let start = match status {
-            // A full answer: the server ignored the range.
-            StatusCode::OK => 0,
-            StatusCode::PARTIAL_CONTENT => {
-                let range = response.headers().get(CONTENT_RANGE).and_then(|v| v.to_str().ok()).and_then(parse_content_range);
-                match range {
-                    Some((start, size)) if start == offset && size.is_none_or(|s| s == total) => offset,
-                    _ => {
-                        return Err(Failure::Retry(AppError::new(
-                            "RECOVERY_RANGE",
-                            "Apple's download server sent an unexpected part of the image",
-                        )))
-                    }
+/// An image that Apple describes with a chunklist.
+pub(crate) struct ChunkedSource<'a> {
+    /// Shown in errors: "recovery image", "macOS installer".
+    pub name: &'a str,
+    pub url: &'a str,
+    pub cookie: Option<String>,
+}
+
+/// Download an image from `offset` (a verified chunk boundary) to the end,
+/// checking every chunk as it arrives. On failure the file is cut back to
+/// its verified length, so the next attempt can resume from there.
+pub(crate) async fn download_chunked(
+    http: &reqwest::Client,
+    source: &ChunkedSource<'_>,
+    part: &Path,
+    list: &Chunklist,
+    offset: u64,
+    events: FetchEvents<'_>,
+    cancel: &CancellationToken,
+) -> Result<(), Failure> {
+    let name = source.name;
+    let downloading = format!("Downloading the {name}");
+    let writing = format!("Writing the {name}");
+    let total = list.total_size();
+    let offset = chunk_floor(list, offset);
+    if offset >= total {
+        return Ok(());
+    }
+    events(FetchEvent { phase: "downloading", downloaded: offset, total: Some(total) });
+    let mut request = http.get(source.url);
+    if let Some(cookie) = &source.cookie {
+        request = request.header(COOKIE, cookie);
+    }
+    if offset > 0 {
+        request = request.header(RANGE, format!("bytes={offset}-"));
+    }
+    let mut response = cancellable(cancel, request.send())
+        .await?
+        .map_err(|e| Failure::Retry(network_error(&downloading, e)))?;
+    let status = response.status();
+    let start = match status {
+        // A full answer: the server ignored the range.
+        StatusCode::OK => 0,
+        StatusCode::PARTIAL_CONTENT => {
+            let range = response.headers().get(CONTENT_RANGE).and_then(|v| v.to_str().ok()).and_then(parse_content_range);
+            match range {
+                Some((start, size)) if start == offset && size.is_none_or(|s| s == total) => offset,
+                _ => {
+                    return Err(Failure::Retry(AppError::new(
+                        "RECOVERY_RANGE",
+                        "Apple's download server sent an unexpected part of the image",
+                    )))
                 }
             }
-            StatusCode::UNAUTHORIZED
-            | StatusCode::FORBIDDEN
-            | StatusCode::NOT_FOUND
-            | StatusCode::GONE
-            | StatusCode::RANGE_NOT_SATISFIABLE => {
-                return Err(Failure::Refresh(http_error("The recovery download link expired", status)));
-            }
-            s if s == StatusCode::TOO_MANY_REQUESTS || s.is_server_error() => {
-                return Err(Failure::Retry(http_error("Apple's download server is busy", status)));
-            }
-            _ => return Err(Failure::Fatal(http_error("Downloading the recovery image failed", status))),
-        };
-        if let Some(length) = response.content_length() {
-            if start + length != total {
-                return Err(Failure::Retry(AppError::new(
-                    "RECOVERY_SIZE_MISMATCH",
-                    format!("The server offers {} bytes, the chunklist describes {total}", start + length),
-                )));
-            }
         }
-
-        let what = "Writing the recovery image";
-        let mut file = tokio::fs::OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(part)
-            .await
-            .map_err(|e| io_error(what, e))?;
-        file.set_len(start).await.map_err(|e| io_error(what, e))?;
-        file.seek(SeekFrom::Start(start)).await.map_err(|e| io_error(what, e))?;
-        let mut verifier = ChunkVerifier::resume_at(list, start)?;
-        let mut pending: Vec<u8> = Vec::with_capacity(WRITE_BATCH);
-        let mut written = start;
-
-        let streamed: Result<(), Failure> = async {
-            loop {
-                let piece = cancellable(cancel, response.chunk())
-                    .await?
-                    .map_err(|e| Failure::Retry(network_error("Downloading the recovery image", e)))?;
-                let Some(piece) = piece else { break };
-                // Keep the bytes before checking them, so a failure can still
-                // save everything up to the last good chunk.
-                pending.extend_from_slice(&piece);
-                verifier.update(&piece).map_err(Failure::Retry)?;
-                if pending.len() >= WRITE_BATCH {
-                    let result = file.write_all(&pending).await;
-                    let size = pending.len() as u64;
-                    // A failed batch is never written again at a shifted position.
-                    pending.clear();
-                    result.map_err(|e| io_error(what, e))?;
-                    written += size;
-                }
-                events(FetchEvent { phase: "downloading", downloaded: written + pending.len() as u64, total: Some(total) });
-            }
-            if verifier.is_complete() {
-                Ok(())
-            } else {
-                Err(Failure::Retry(AppError::new("RECOVERY_INCOMPLETE", "The connection closed before the image was complete")))
-            }
+        StatusCode::UNAUTHORIZED
+        | StatusCode::FORBIDDEN
+        | StatusCode::NOT_FOUND
+        | StatusCode::GONE
+        | StatusCode::RANGE_NOT_SATISFIABLE => {
+            return Err(Failure::Refresh(http_error(&format!("The {name} download link expired"), status)));
         }
-        .await;
+        s if s == StatusCode::TOO_MANY_REQUESTS || s.is_server_error() => {
+            return Err(Failure::Retry(http_error("Apple's download server is busy", status)));
+        }
+        _ => return Err(Failure::Fatal(http_error(&format!("{downloading} failed"), status))),
+    };
+    if let Some(length) = response.content_length() {
+        if start + length != total {
+            return Err(Failure::Retry(AppError::new(
+                "RECOVERY_SIZE_MISMATCH",
+                format!("The server offers {} bytes, the chunklist describes {total}", start + length),
+            )));
+        }
+    }
 
-        let flushed = if pending.is_empty() {
+    let what = writing.as_str();
+    let mut file = tokio::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(part)
+        .await
+        .map_err(|e| io_error(what, e))?;
+    file.set_len(start).await.map_err(|e| io_error(what, e))?;
+    file.seek(SeekFrom::Start(start)).await.map_err(|e| io_error(what, e))?;
+    let mut verifier = ChunkVerifier::resume_at(list, start)?;
+    let mut pending: Vec<u8> = Vec::with_capacity(WRITE_BATCH);
+    let mut written = start;
+
+    let streamed: Result<(), Failure> = async {
+        loop {
+            let piece = cancellable(cancel, response.chunk())
+                .await?
+                .map_err(|e| Failure::Retry(network_error(&downloading, e)))?;
+            let Some(piece) = piece else { break };
+            // Keep the bytes before checking them, so a failure can still
+            // save everything up to the last good chunk.
+            pending.extend_from_slice(&piece);
+            verifier.update(&piece).map_err(Failure::Retry)?;
+            if pending.len() >= WRITE_BATCH {
+                let result = file.write_all(&pending).await;
+                let size = pending.len() as u64;
+                // A failed batch is never written again at a shifted position.
+                pending.clear();
+                result.map_err(|e| io_error(what, e))?;
+                written += size;
+            }
+            events(FetchEvent { phase: "downloading", downloaded: written + pending.len() as u64, total: Some(total) });
+        }
+        if verifier.is_complete() {
             Ok(())
         } else {
-            match file.write_all(&pending).await {
-                Ok(()) => {
-                    written += pending.len() as u64;
-                    Ok(())
-                }
-                Err(e) => Err(io_error(what, e)),
-            }
-        };
-        let failure = match (streamed, flushed) {
-            (Ok(()), Ok(())) => {
-                file.flush().await.map_err(|e| io_error(what, e))?;
-                file.sync_all().await.map_err(|e| io_error(what, e))?;
-                return Ok(());
-            }
-            (_, Err(error)) => Failure::Fatal(error),
-            (Err(failure), Ok(())) => failure,
-        };
-        // Keep only what verified (and was written), so the next attempt
-        // resumes from a chunk boundary.
-        let keep = chunk_floor(list, verifier.verified_bytes().min(written));
-        file.set_len(keep).await.map_err(|e| io_error(what, e))?;
-        let _ = file.sync_all().await;
-        Err(failure)
+            Err(Failure::Retry(AppError::new("RECOVERY_INCOMPLETE", "The connection closed before the image was complete")))
+        }
     }
+    .await;
+
+    let flushed = if pending.is_empty() {
+        Ok(())
+    } else {
+        match file.write_all(&pending).await {
+            Ok(()) => {
+                written += pending.len() as u64;
+                Ok(())
+            }
+            Err(e) => Err(io_error(what, e)),
+        }
+    };
+    let failure = match (streamed, flushed) {
+        (Ok(()), Ok(())) => {
+            file.flush().await.map_err(|e| io_error(what, e))?;
+            file.sync_all().await.map_err(|e| io_error(what, e))?;
+            return Ok(());
+        }
+        (_, Err(error)) => Failure::Fatal(error),
+        (Err(failure), Ok(())) => failure,
+    };
+    // Keep only what verified (and was written), so the next attempt
+    // resumes from a chunk boundary.
+    let keep = chunk_floor(list, verifier.verified_bytes().min(written));
+    file.set_len(keep).await.map_err(|e| io_error(what, e))?;
+    let _ = file.sync_all().await;
+    Err(failure)
 }
 
 // ─── Cache folder ───────────────────────────────────────────────────────────
 
-fn file_len(path: &Path) -> u64 {
+pub(crate) fn file_len(path: &Path) -> u64 {
     std::fs::metadata(path).map(|m| m.len()).unwrap_or(0)
 }
 
@@ -748,7 +762,7 @@ async fn prepare_folder(boot_dir: &Path, image: &ResolvedImage, chunklist: &[u8]
 }
 
 /// Cut the partial DMG back to its longest verified prefix.
-async fn verified_resume_point(part: &Path, list: &Chunklist) -> Result<u64, AppError> {
+pub(crate) async fn verified_resume_point(part: &Path, list: &Chunklist) -> Result<u64, AppError> {
     let part = part.to_path_buf();
     let list = list.clone();
     blocking(move || {
@@ -794,11 +808,11 @@ fn available_space(_dir: &Path) -> Option<u64> {
     None
 }
 
-fn ensure_space(dir: &Path, needed: u64) -> Result<(), AppError> {
+pub(crate) fn ensure_space(dir: &Path, needed: u64) -> Result<(), AppError> {
     match available_space(dir) {
         Some(free) if free < needed.saturating_add(SPACE_MARGIN) => Err(AppError::new(
             "DISK_FULL",
-            format!("The recovery image needs {} MB of free space; {} MB are free", needed / 1_000_000, free / 1_000_000),
+            format!("The download needs {} MB of free space; {} MB are free", needed / 1_000_000, free / 1_000_000),
         )
         .with_suggestion("Free up some disk space and try again.")),
         _ => Ok(()),
@@ -909,7 +923,12 @@ pub async fn fetch_recovery(
         ensure_space(&boot_dir, total - offset)?;
 
         loop {
-            match client.download_image(&image, &part, &list, offset, &mut *events, cancel).await {
+            let source = ChunkedSource {
+                name: "recovery image",
+                url: &image.info.image_url,
+                cookie: Some(format!("AssetToken={}", image.info.image_token)),
+            };
+            match download_chunked(&client.http, &source, &part, &list, offset, &mut *events, cancel).await {
                 Ok(()) => {
                     events(FetchEvent { phase: "verifying", downloaded: total, total: Some(total) });
                     let marker = finish(version, version_dir, &image, &chunklist_bytes, &part, list, cancel).await?;
@@ -1001,18 +1020,22 @@ async fn cache_info(version_dir: &Path, version: MacOsVersion) -> Result<Recover
 
 /// Sends throttled `recovery:progress` events and forwards progress to the
 /// task registry.
-struct ProgressSink {
-    app: AppHandle,
-    task_id: String,
-    version: MacOsVersion,
-    updates: tokio::sync::mpsc::UnboundedSender<(f64, String)>,
-    phase: &'static str,
-    last_emit: Option<Instant>,
-    last: FetchEvent,
+pub(crate) struct ProgressSink {
+    pub app: AppHandle,
+    /// Event name: `recovery:progress` or `installer:progress`.
+    pub channel: &'static str,
+    /// Shown in the task message.
+    pub name: &'static str,
+    pub task_id: String,
+    pub version: MacOsVersion,
+    pub updates: tokio::sync::mpsc::UnboundedSender<(f64, String)>,
+    pub phase: &'static str,
+    pub last_emit: Option<Instant>,
+    pub last: FetchEvent,
 }
 
 impl ProgressSink {
-    fn handle(&mut self, mut event: FetchEvent) {
+    pub(crate) fn handle(&mut self, mut event: FetchEvent) {
         // A token refresh asks Apple again mid-download: keep showing the
         // bytes already on disk instead of dropping back to zero.
         if event.phase == "resolving" && event.total.is_none() && self.last.total.is_some() {
@@ -1031,17 +1054,17 @@ impl ProgressSink {
         self.emit(event.phase, event.downloaded, event.total, fraction, None);
         let mb = |bytes: u64| bytes / 1_000_000;
         let message = match event.phase {
-            "resolving" => "Asking Apple for the recovery image".to_string(),
+            "resolving" => format!("Asking Apple for the {}", self.name),
             "verifying" => "Checking the downloaded data".to_string(),
             _ => match event.total {
-                Some(total) => format!("Downloading the recovery image: {} of {} MB", mb(event.downloaded), mb(total)),
-                None => "Downloading the recovery image".to_string(),
+                Some(total) => format!("Downloading the {}: {} of {} MB", self.name, mb(event.downloaded), mb(total)),
+                None => format!("Downloading the {}", self.name),
             },
         };
         let _ = self.updates.send((fraction.unwrap_or(0.0), message));
     }
 
-    fn emit(&self, phase: &str, downloaded: u64, total: Option<u64>, progress: Option<f64>, error: Option<String>) {
+    pub(crate) fn emit(&self, phase: &str, downloaded: u64, total: Option<u64>, progress: Option<f64>, error: Option<String>) {
         let event = RecoveryProgress {
             task_id: self.task_id.clone(),
             version: self.version,
@@ -1051,8 +1074,8 @@ impl ProgressSink {
             progress,
             error,
         };
-        if let Err(e) = self.app.emit("recovery:progress", &event) {
-            warn!("recovery:progress could not be sent: {e}");
+        if let Err(e) = self.app.emit(self.channel, &event) {
+            warn!("{} could not be sent: {e}", self.channel);
         }
     }
 }
@@ -1094,6 +1117,8 @@ pub async fn download_recovery(
     };
     let mut sink = ProgressSink {
         app,
+        channel: "recovery:progress",
+        name: "recovery image",
         task_id: task_id.clone(),
         version,
         updates,

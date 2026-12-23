@@ -35,6 +35,7 @@ export function FlashConfirmDialog({
 }) {
   const t = useT();
   const [typed, setTyped] = useState('');
+  const [typedModel, setTypedModel] = useState('');
   const [now, setNow] = useState(() => Date.now());
   const [openedAt, setOpenedAt] = useState(() => Date.now());
   const token = confirmation?.token ?? null;
@@ -42,6 +43,7 @@ export function FlashConfirmDialog({
   useEffect(() => {
     if (!token) return;
     setTyped('');
+    setTypedModel('');
     setOpenedAt(Date.now());
     setNow(Date.now());
     const timer = window.setInterval(() => setNow(Date.now()), 500);
@@ -58,7 +60,11 @@ export function FlashConfirmDialog({
   const expired = open && secondsLeft === 0;
   const cooling = now - openedAt < COOLDOWN_MS;
   const matches = phraseMatches(typed, phrase);
-  const canConfirm = open && matches && !expired && !cooling;
+  // An internal disk can hold years of files: its model is confirmed as well.
+  const internal = confirmation?.target === 'internal_disk';
+  const model = internal && disk ? disk.model?.trim() || diskTitle(disk) : null;
+  const modelMatches = model === null || phraseMatches(typedModel, model);
+  const canConfirm = open && matches && modelMatches && !expired && !cooling;
 
   return (
     <Modal
@@ -111,10 +117,32 @@ export function FlashConfirmDialog({
           <div className="text-sm text-fg-2">
             <p className="font-medium text-fg">{t('flash.willWrite')}</p>
             <ul className="mt-1 list-disc space-y-0.5 pl-4">
-              <li>{t('flash.writeEfi')}</li>
-              {recovery && <li>{t('flash.writeRecovery', { version: macosLabel(recovery) })}</li>}
+              <li>{t(internal ? 'flash.writeEfiInternal' : 'flash.writeEfi')}</li>
+              {recovery && <li>{t(internal ? 'flash.writeRecoveryInternal' : 'flash.writeRecovery', { version: macosLabel(recovery) })}</li>}
+              {recovery && confirmation.offline && <li>{t(internal ? 'flash.writeInstallerInternal' : 'flash.writeInstaller', { version: macosLabel(recovery) })}</li>}
+              {internal && <li>{t('flash.writeFree')}</li>}
             </ul>
           </div>
+
+          {model !== null && (
+            <div className="space-y-1.5">
+              <label htmlFor="flash-confirm-model" className="block text-sm text-fg-2">
+                {t('flash.typeModel')} <span className="font-mono font-semibold text-fg">{model}</span>
+              </label>
+              <input
+                id="flash-confirm-model"
+                data-autofocus
+                value={typedModel}
+                onChange={(e) => setTypedModel(e.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                disabled={expired}
+                className={`h-8 w-full rounded-md border bg-panel-2 px-2.5 font-mono text-sm text-fg focus:outline-none ${
+                  modelMatches ? 'border-ok-line' : 'border-line focus:border-accent'
+                }`}
+              />
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <label htmlFor="flash-confirm" className="block text-sm text-fg-2">
@@ -122,7 +150,7 @@ export function FlashConfirmDialog({
             </label>
             <input
               id="flash-confirm"
-              data-autofocus
+              data-autofocus={model === null || undefined}
               value={typed}
               onChange={(e) => setTyped(e.target.value)}
               onKeyDown={(e) => {

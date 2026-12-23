@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a reproducible problem in OpCore-OneClick
+description: Report a reproducible problem in hackOS Creator
 title: "[Bug]: "
 labels:
   - bug

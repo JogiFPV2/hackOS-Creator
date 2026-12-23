@@ -43,4 +43,9 @@ impl AppPaths {
     pub fn recovery_dir(&self, version_id: &str) -> PathBuf {
         self.recovery.join(version_id)
     }
+
+    /// Full installer package, next to the recovery image of the release.
+    pub fn installer_dir(&self, version_id: &str) -> PathBuf {
+        self.recovery.join(version_id).join("installer")
+    }
 }

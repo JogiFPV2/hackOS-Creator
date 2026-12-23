@@ -31,7 +31,7 @@ impl ExternalDriver {
     pub fn install_step(self) -> (&'static str, &'static str) {
         match self {
             Self::NvidiaMetal => ("Install the NVIDIA Metal driver in macOS",
-                "Keep the installer EFI as a recovery copy. After reaching the desktop, follow the NullMoth NVIDIA Metal driver instructions for your exact card and macOS build. Its kernel extensions and Metal bundle belong on the macOS volume. Check Metal support in System Information after restarting."),
+                "Keep the installer USB as a recovery copy. Copy the EFI to the internal disk and install the NullMoth NVIDIA driver on the macOS desktop. Then rename EFI/OC/config-nvidia.plist to config.plist in the internal EFI: it holds the boot arguments, SIP value and IONDRVSupport block the driver needs, and would leave the installer without a picture. The 1401 app for Mac can make the same changes by itself. Check Metal support in System Information after restarting."),
             Self::Radeonized => ("Finish Radeon 660M or 680M graphics setup",
                 "Keep the installer USB as a fallback. On the installed system, use the matching RBAMDFramebuffer from the exported Radeonized package and follow its auxiliary kernel collection and security requirements. Then enable the prepared RembrandtGPU entry after Lilu in the internal EFI. Check panel brightness and Metal after restarting."),
             Self::WhateverXe => ("Finish Intel Xe graphics setup",
@@ -40,7 +40,7 @@ impl ExternalDriver {
     }
 }
 
-/// PCI display devices in the NVIDIA 620.70.06 table used by driver release 3.1.
+/// PCI display devices in the NVIDIA 620.70.06 table used by driver release 3.4.1.
 /// Compute-only devices and Volta are outside this list.
 const NVIDIA_DISPLAY_IDS: &[u16] = &[
     0x1E02, 0x1E04, 0x1E07, 0x1E30, 0x1E36, 0x1E78, 0x1E81, 0x1E82, 0x1E84, 0x1E87,

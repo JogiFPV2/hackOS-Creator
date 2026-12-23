@@ -14,7 +14,7 @@ pub mod macos;
 
 use std::path::{Path, PathBuf};
 
-use crate::contracts::{DetectedHardware, DiskInfo};
+use crate::contracts::{DetectedHardware, DiskInfo, InstallTarget};
 use crate::error::AppError;
 use crate::tasks::cancellation::CancellationToken;
 
@@ -34,6 +34,14 @@ pub async fn scan(acpi_dir: &Path, cancel: &CancellationToken) -> Result<Detecte
     }
 }
 
+/// USB controllers and root hub ports of this PC, with what is plugged in now.
+pub fn usb_live_ports() -> Result<Vec<crate::domain::usb_map::UsbLiveController>, AppError> {
+    #[cfg(target_os = "windows")]
+    return windows::usb_ports::live_ports();
+    #[allow(unreachable_code)]
+    Err(AppError::new("UNSUPPORTED_PLATFORM", "USB ports can be mapped on Windows only"))
+}
+
 /// External/removable disks that can be offered as flash targets. System and
 /// boot disks are included but flagged `is_system_disk` with a reason.
 pub async fn list_disks() -> Result<Vec<DiskInfo>, AppError> {
@@ -47,8 +55,24 @@ pub async fn list_disks() -> Result<Vec<DiskInfo>, AppError> {
     Err(AppError::new("UNSUPPORTED_PLATFORM", "Disk listing is not supported on this OS"))
 }
 
-pub async fn disk_info(device: &str) -> Result<DiskInfo, AppError> {
-    list_disks()
+/// Internal disks of this PC. A disk that holds a system, or anything that
+/// cannot be recognised, is blocked with a reason. Windows only.
+pub async fn list_internal_disks() -> Result<Vec<DiskInfo>, AppError> {
+    #[cfg(target_os = "windows")]
+    return windows::disk::list_internal_disks().await;
+    #[allow(unreachable_code)]
+    Err(AppError::new("UNSUPPORTED_PLATFORM", "Internal disks can be prepared on Windows only"))
+}
+
+pub async fn list_targets(target: InstallTarget) -> Result<Vec<DiskInfo>, AppError> {
+    match target {
+        InstallTarget::Usb => list_disks().await,
+        InstallTarget::InternalDisk => list_internal_disks().await,
+    }
+}
+
+pub async fn disk_info(device: &str, target: InstallTarget) -> Result<DiskInfo, AppError> {
+    list_targets(target)
         .await?
         .into_iter()
         .find(|d| d.device_path.eq_ignore_ascii_case(device))
@@ -63,6 +87,12 @@ pub struct FlashJob {
     pub efi_source: PathBuf,
     /// Directory containing `com.apple.recovery.boot` to copy, if any.
     pub recovery_source: Option<PathBuf>,
+    /// Folder with the verified full installer; written to a second (ExFAT)
+    /// volume. Windows only.
+    pub installer_source: Option<PathBuf>,
+    /// An internal disk gets the EFI and the recovery on two partitions.
+    /// Windows only.
+    pub target: InstallTarget,
     /// FAT32 volume label (max 11 chars).
     pub label: String,
 }

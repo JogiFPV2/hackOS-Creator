@@ -121,6 +121,152 @@ impl RecoveryPayload {
     }
 }
 
+/// Full macOS installer package, written to the second (ExFAT) volume.
+pub const INSTALLER_PACKAGE: &str = "InstallAssistant.pkg";
+/// Written next to the package once it matched Apple's checksums.
+pub const INSTALLER_MARKER: &str = "installer.json";
+/// Starts the full installer from the Terminal of macOS Recovery.
+pub const INSTALLER_SCRIPT_NAME: &str = "install.sh";
+pub const INSTALLER_SCRIPT: &str = include_str!("install_offline.sh");
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct InstallerMarker {
+    /// Release id ("15", "26").
+    pub version: String,
+    /// "15.7.3"
+    pub product_version: String,
+    pub build: String,
+    /// Apple's catalog product id.
+    pub product: String,
+    pub size: u64,
+    pub sha256: String,
+    /// Modification time of the verified package (seconds, nanoseconds).
+    pub modified: (u64, u32),
+    /// Unix milliseconds.
+    pub verified_at: i64,
+}
+
+impl InstallerMarker {
+    pub fn save(&self, dir: &Path) -> Result<(), AppError> {
+        write_atomic(&dir.join(INSTALLER_MARKER), &serde_json::to_vec_pretty(self)?)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct InstallerPayload {
+    pub marker: InstallerMarker,
+    pub dir: PathBuf,
+    pub package: PayloadFile,
+    /// Identity of the verified package, bound into the flash confirmation.
+    pub binding: String,
+}
+
+/// Load the verified installer package of `dir`.
+pub fn inspect_installer(dir: &Path) -> Result<InstallerPayload, AppError> {
+    let not_ready = |why: &str| {
+        AppError::new("INSTALLER_NOT_READY", format!("The full macOS installer is not ready: {why}"))
+            .with_suggestion("Download the full installer again; a partial download resumes where it stopped.")
+    };
+    let bytes = std::fs::read(dir.join(INSTALLER_MARKER)).map_err(|_| not_ready("it was never verified"))?;
+    let marker: InstallerMarker = serde_json::from_slice(&bytes).map_err(|_| not_ready("its record is damaged"))?;
+    let source = dir.join(INSTALLER_PACKAGE);
+    let meta = std::fs::symlink_metadata(&source).map_err(|_| not_ready("the package is missing"))?;
+    if !meta.is_file() || meta.len() != marker.size || modified_stamp(&meta) != marker.modified {
+        return Err(not_ready("the package changed after it was verified"));
+    }
+    if marker.sha256.len() != 64 || !marker.sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(not_ready("the saved digest is invalid"));
+    }
+    let package = PayloadFile {
+        rel: INSTALLER_PACKAGE.to_string(),
+        source,
+        size: marker.size,
+        sha256: Some(marker.sha256.to_ascii_lowercase()),
+    };
+    Ok(InstallerPayload { binding: hex_encode(&Sha256::digest(&bytes)), marker, dir: dir.to_path_buf(), package })
+}
+
+/// Bytes the ExFAT volume needs: the package, the script and room for the
+/// allocation tables.
+pub fn installer_capacity(installer: &InstallerPayload) -> u64 {
+    installer.package.size + 256 * 1024 * 1024
+}
+
+/// Written data is pushed to the drive this often, so that progress follows
+/// the drive instead of the system's write cache.
+const INSTALLER_SYNC_BYTES: u64 = 64 << 20;
+
+/// Copy the package and the start script to the mounted ExFAT volume.
+pub async fn copy_installer(
+    target_root: &Path,
+    installer: &InstallerPayload,
+    progress: &(dyn Fn(f64, &str) + Send + Sync),
+) -> Result<(), AppError> {
+    let rel = &installer.package.rel;
+    tokio::fs::write(target_root.join(INSTALLER_SCRIPT_NAME), INSTALLER_SCRIPT)
+        .await
+        .map_err(|e| copy_error(INSTALLER_SCRIPT_NAME, e))?;
+    let mut reader = tokio::fs::File::open(&installer.package.source)
+        .await
+        .map_err(|e| AppError::new("SOURCE_MISSING", format!("Cannot read {}: {e}", installer.package.source.display())))?;
+    let mut writer = tokio::fs::File::create(target_path(target_root, rel)).await.map_err(|e| copy_error(rel, e))?;
+    let total = installer.package.size.max(1) as f64;
+    let mut buffer = vec![0u8; COPY_BUFFER];
+    let (mut done, mut synced) = (0u64, 0u64);
+    loop {
+        let read = reader.read(&mut buffer).await.map_err(|e| AppError::new("IO_ERROR", e.to_string()))?;
+        if read == 0 {
+            break;
+        }
+        writer.write_all(&buffer[..read]).await.map_err(|e| copy_error(rel, e))?;
+        done += read as u64;
+        if done - synced >= INSTALLER_SYNC_BYTES {
+            writer.flush().await.map_err(|e| copy_error(rel, e))?;
+            writer.sync_data().await.map_err(|e| copy_error(rel, e))?;
+            synced = done;
+        }
+        progress(done as f64 / total, rel);
+    }
+    writer.flush().await.map_err(|e| copy_error(rel, e))?;
+    writer.sync_all().await.map_err(|e| copy_error(rel, e))?;
+    Ok(())
+}
+
+/// Read the ExFAT volume back and compare it with the source.
+pub async fn verify_installer(
+    target_root: &Path,
+    installer: &InstallerPayload,
+    progress: &(dyn Fn(f64, &str) + Send + Sync),
+) -> Result<(), AppError> {
+    let fail = |what: String| {
+        AppError::new("VERIFY_FAILED", format!("Verification of the drive failed: {what}"))
+            .with_suggestion("The drive may be faulty or counterfeit. Try another one.")
+    };
+    let script = tokio::fs::read(target_root.join(INSTALLER_SCRIPT_NAME)).await.unwrap_or_default();
+    if script != INSTALLER_SCRIPT.as_bytes() {
+        return Err(fail(format!("{INSTALLER_SCRIPT_NAME} does not match the source")));
+    }
+    let rel = &installer.package.rel;
+    let mut file = tokio::fs::File::open(target_path(target_root, rel)).await.map_err(|_| fail(format!("{rel} is missing")))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0u8; COPY_BUFFER];
+    let mut done = 0u64;
+    loop {
+        let read = file.read(&mut buffer).await.map_err(|e| fail(format!("{rel} cannot be read: {e}")))?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+        done += read as u64;
+        progress(done as f64 / installer.package.size.max(1) as f64, rel);
+    }
+    if done != installer.package.size || Some(hex_encode(&hasher.finalize())) != installer.package.sha256 {
+        return Err(fail(format!("{rel} does not match the source")));
+    }
+    Ok(())
+}
+
 fn sha256_file(path: &Path) -> Result<String, AppError> {
     use std::io::Read;
     let mut file = std::fs::File::open(path)?;
@@ -352,10 +498,10 @@ pub fn is_disk_full(error: &std::io::Error) -> bool {
 
 fn copy_error(rel: &str, err: std::io::Error) -> AppError {
     if is_disk_full(&err) {
-        AppError::new("TARGET_FULL", format!("The USB drive ran out of space while writing {rel}"))
+        AppError::new("TARGET_FULL", format!("The drive ran out of space while writing {rel}"))
     } else {
-        AppError::new("COPY_FAILED", format!("Writing {rel} to the USB drive failed: {err}"))
-            .with_suggestion("Try another USB port or drive.")
+        AppError::new("COPY_FAILED", format!("Writing {rel} failed: {err}"))
+            .with_suggestion("Try another drive or, for a USB drive, another port.")
     }
 }
 
@@ -415,6 +561,17 @@ pub async fn copy_payload(
     recovery: Option<&RecoveryPayload>,
     progress: &(dyn Fn(CopyStage, f64, &str) + Send + Sync),
 ) -> Result<(), AppError> {
+    copy_payload_to(target_root, target_root, efi, recovery, progress).await
+}
+
+/// Like [`copy_payload`], with the recovery files on a volume of their own.
+pub async fn copy_payload_to(
+    target_root: &Path,
+    recovery_root: &Path,
+    efi: &EfiPayload,
+    recovery: Option<&RecoveryPayload>,
+    progress: &(dyn Fn(CopyStage, f64, &str) + Send + Sync),
+) -> Result<(), AppError> {
     for dir in &efi.dirs {
         tokio::fs::create_dir_all(target_path(target_root, dir)).await.map_err(|e| copy_error(dir, e))?;
     }
@@ -427,14 +584,14 @@ pub async fn copy_payload(
         progress(CopyStage::Efi, done as f64 / total, &file.rel);
     }
     if let Some(recovery) = recovery {
-        let dir = target_path(target_root, RECOVERY_DIR_NAME);
+        let dir = target_path(recovery_root, RECOVERY_DIR_NAME);
         tokio::fs::create_dir_all(&dir).await.map_err(|e| copy_error(RECOVERY_DIR_NAME, e))?;
         let total = recovery.total_bytes().max(1) as f64;
         let mut done = 0u64;
         let mut last_report = 0u64;
         progress(CopyStage::Recovery, 0.0, "Copying macOS recovery");
         for file in recovery.files() {
-            let dest = target_path(target_root, &file.rel);
+            let dest = target_path(recovery_root, &file.rel);
             copy_file(&file.source, &dest, &file.rel, |n| {
                 done += n;
                 if done - last_report >= 16 << 20 {
@@ -450,6 +607,7 @@ pub async fn copy_payload(
     {
         let root = target_root.to_owned();
         let with_recovery = recovery.is_some();
+        debug_assert_eq!(target_root, recovery_root);
         tokio::task::spawn_blocking(move || remove_apple_double(&root, with_recovery)).await
             .map_err(|e| AppError::new("INTERNAL_ERROR", e.to_string()))??;
     }
@@ -470,18 +628,28 @@ pub struct TargetReport {
 
 /// Read back sizes of every payload file and hashes of the EFI and recovery files.
 pub async fn read_target(target_root: &Path, efi: &EfiPayload, recovery: Option<&RecoveryPayload>) -> Result<TargetReport, AppError> {
+    read_target_from(target_root, target_root, efi, recovery).await
+}
+
+/// Like [`read_target`], with the recovery files on a volume of their own.
+pub async fn read_target_from(
+    target_root: &Path,
+    recovery_root: &Path,
+    efi: &EfiPayload,
+    recovery: Option<&RecoveryPayload>,
+) -> Result<TargetReport, AppError> {
     let mut report = TargetReport::default();
     for dir in &efi.dirs {
         if tokio::fs::symlink_metadata(target_path(target_root, dir)).await.is_ok_and(|m| m.is_dir()) {
             report.dirs.insert(dir.to_lowercase());
         }
     }
-    let mut files: Vec<&PayloadFile> = efi.files.iter().collect();
+    let mut files: Vec<(&Path, &PayloadFile)> = efi.files.iter().map(|f| (target_root, f)).collect();
     if let Some(recovery) = recovery {
-        files.extend(recovery.files());
+        files.extend(recovery.files().map(|f| (recovery_root, f)));
     }
-    for file in files {
-        let path = target_path(target_root, &file.rel);
+    for (root, file) in files {
+        let path = target_path(root, &file.rel);
         let Ok(meta) = tokio::fs::metadata(&path).await else { continue };
         report.sizes.insert(file.rel.to_lowercase(), meta.len());
         if file.sha256.is_some() {
@@ -495,7 +663,7 @@ pub async fn read_target(target_root: &Path, efi: &EfiPayload, recovery: Option<
     if recovery.is_some() {
         let mut count = 0;
         // A missing folder is reported by `verify_target` as missing files.
-        if let Ok(mut entries) = tokio::fs::read_dir(target_path(target_root, RECOVERY_DIR_NAME)).await {
+        if let Ok(mut entries) = tokio::fs::read_dir(target_path(recovery_root, RECOVERY_DIR_NAME)).await {
             while let Some(entry) = entries.next_entry().await? {
                 if entry.file_name().to_string_lossy().to_lowercase().ends_with(".dmg") {
                     count += 1;
@@ -537,8 +705,8 @@ pub fn parse_script_report(stdout: &str) -> TargetReport {
 /// size and SHA-256, exactly one DMG.
 pub fn verify_target(efi: &EfiPayload, recovery: Option<&RecoveryPayload>, report: &TargetReport) -> Result<(), AppError> {
     let fail = |what: String| {
-        AppError::new("VERIFY_FAILED", format!("Verification of the USB drive failed: {what}"))
-            .with_suggestion("The drive may be faulty or counterfeit. Try another USB drive.")
+        AppError::new("VERIFY_FAILED", format!("Verification of the drive failed: {what}"))
+            .with_suggestion("The drive may be faulty or counterfeit. Try another one.")
     };
     let mut files: Vec<&PayloadFile> = efi.files.iter().collect();
     if let Some(recovery) = recovery {
@@ -827,5 +995,57 @@ pub(crate) mod tests {
         make_efi(&tmp.0);
         let efi = inspect_efi(&tmp.0).unwrap();
         assert!(required_capacity(&efi, None) > 64 * 1024 * 1024);
+    }
+
+    pub(crate) fn make_installer(dir: &Path, content: &[u8]) -> InstallerMarker {
+        write(&dir.join(INSTALLER_PACKAGE), content);
+        let meta = std::fs::metadata(dir.join(INSTALLER_PACKAGE)).unwrap();
+        let marker = InstallerMarker {
+            version: "15".into(),
+            product_version: "15.7.3".into(),
+            build: "24G419".into(),
+            product: "093-1".into(),
+            size: meta.len(),
+            sha256: hex_encode(&Sha256::digest(content)),
+            modified: modified_stamp(&meta),
+            verified_at: 0,
+        };
+        marker.save(dir).unwrap();
+        marker
+    }
+
+    #[test]
+    fn installer_needs_an_unchanged_verified_package() {
+        let dir = TempDir::new();
+        assert_eq!(inspect_installer(&dir.0).unwrap_err().code, "INSTALLER_NOT_READY");
+        let marker = make_installer(&dir.0, &[5u8; 5000]);
+        let found = inspect_installer(&dir.0).unwrap();
+        assert_eq!(found.marker, marker);
+        assert_eq!(installer_capacity(&found), 5000 + (256 << 20));
+        std::fs::write(dir.0.join(INSTALLER_PACKAGE), [5u8; 4999]).unwrap();
+        assert_eq!(inspect_installer(&dir.0).unwrap_err().code, "INSTALLER_NOT_READY");
+    }
+
+    #[tokio::test]
+    async fn installer_volume_is_read_back() {
+        let (dir, target) = (TempDir::new(), TempDir::new());
+        make_installer(&dir.0, &vec![9u8; COPY_BUFFER + 17]);
+        let installer = inspect_installer(&dir.0).unwrap();
+        let last = std::sync::Mutex::new(0.0);
+        copy_installer(&target.0, &installer, &|fraction, _| *last.lock().unwrap() = fraction).await.unwrap();
+        assert_eq!(*last.lock().unwrap(), 1.0);
+        verify_installer(&target.0, &installer, &|_, _| {}).await.unwrap();
+        assert!(std::fs::read_to_string(target.0.join(INSTALLER_SCRIPT_NAME)).unwrap().starts_with("#!/bin/bash\n"));
+
+        let mut damaged = std::fs::read(target.0.join(INSTALLER_PACKAGE)).unwrap();
+        damaged[COPY_BUFFER] ^= 1;
+        std::fs::write(target.0.join(INSTALLER_PACKAGE), damaged).unwrap();
+        assert_eq!(verify_installer(&target.0, &installer, &|_, _| {}).await.unwrap_err().code, "VERIFY_FAILED");
+    }
+
+    #[test]
+    fn install_script_is_plain_ascii() {
+        // The Terminal of macOS Recovery may run without a UTF-8 locale.
+        assert!(INSTALLER_SCRIPT.is_ascii() && !INSTALLER_SCRIPT.contains('\r'));
     }
 }

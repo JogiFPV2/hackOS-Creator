@@ -49,7 +49,7 @@ pub fn run() {
             app.manage(TaskRegistry::new(app_handle));
             app.manage(FlashSecurityContext::new(uuid::Uuid::new_v4().to_string()));
 
-            log::info!("OpCore-OneClick v{APP_VERSION} initialized");
+            log::info!("hackOS Creator v{APP_VERSION} initialized");
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -65,6 +65,8 @@ pub fn run() {
             // EFI
             commands::efi::check_compatibility,
             commands::efi::import_usb_map,
+            commands::efi::get_usb_ports,
+            commands::efi::create_usb_map,
             commands::efi::plan_build,
             commands::efi::get_bios_settings,
             commands::efi::build_efi,
@@ -73,6 +75,7 @@ pub fn run() {
             commands::efi::export_graphics_packages,
             // Disk
             commands::disk::list_usb_devices,
+            commands::disk::list_internal_disks,
             commands::disk::get_disk_info,
             commands::disk::check_privileges,
             commands::disk::installer_minimum_disk_bytes,
@@ -84,6 +87,8 @@ pub fn run() {
             commands::recovery::download_recovery,
             commands::recovery::get_cached_recovery_info,
             commands::recovery::clear_recovery_cache,
+            commands::installer::download_installer,
+            commands::installer::get_cached_installer_info,
             // Diagnostics
             commands::diagnostics::log_get_session_id,
             commands::diagnostics::log_get_tail,

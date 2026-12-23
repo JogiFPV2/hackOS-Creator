@@ -36,7 +36,7 @@ export default function Welcome() {
       <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.4 }}>
         <Logo size={72} className="text-fg" />
       </motion.div>
-      <h1 className="mt-6 text-2xl font-semibold tracking-tight text-fg">OpCore-OneClick</h1>
+      <h1 className="mt-6 text-2xl font-semibold tracking-tight text-fg">hackOS Creator</h1>
       <p className="mt-2 max-w-md text-base leading-relaxed text-fg-3">{t('welcome.tagline')}</p>
 
       {persisted?.profile && (
