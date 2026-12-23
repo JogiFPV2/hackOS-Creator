@@ -68,8 +68,6 @@ try {
   Assert ((Get-Layout $other) -eq $otherBefore) 'the other disk is untouched by the refusal'
 
   # The whole program, as if Windows were installed on the first test disk.
-  Write-Host "Firmware type: $((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control').PEFirmwareType), $env:firmware_type"
-  function Test-Uefi { $true }
   function Read-Host { $script:answer }
   $systemDrive = $env:SystemDrive
   $env:SystemDrive = 'W:'
@@ -102,4 +100,5 @@ try {
 $output = 'NIE' | & cmd.exe /d /c "`"$bat`"" | Out-String
 Write-Host $output
 Assert ($output -match 'Start Windowsa z jego' -and $output -match 'Dysk 0') 'the .bat file starts and lists the disks'
+Assert ($output -match 'Nic nie trzeba zmienia') 'a PC that starts from its own disk needs nothing'
 Assert ($output -notmatch 'Gotowe\.') 'nothing was changed without TAK'

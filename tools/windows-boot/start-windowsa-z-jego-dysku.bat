@@ -172,7 +172,7 @@ function New-WindowsBoot([int]$DiskNumber, [string]$ShrinkLetter, [string]$Windo
   Remove-PartitionAccessPath -DiskNumber $DiskNumber -PartitionNumber $created.PartitionNumber -AccessPath $path
 }
 
-function Test-Uefi { (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control').PEFirmwareType -eq 2 }
+function Test-Uefi { $env:firmware_type -eq 'UEFI' }
 
 function Invoke-Main {
   Write-Host 'Start Windowsa z jego własnego dysku' -ForegroundColor Green
