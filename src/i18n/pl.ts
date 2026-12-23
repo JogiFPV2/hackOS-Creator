@@ -37,6 +37,7 @@ export const pl: Record<MessageKey, string> = {
   'error.hint.diskChanged': 'Nośnik zmienił się po potwierdzeniu. Wybierz go i potwierdź jeszcze raz.',
   'error.hint.diskAmbiguous': 'Dwa podłączone nośniki wyglądają tak samo. Odłącz te, których nie chcesz zapisywać, i spróbuj ponownie.',
   'error.hint.recoveryNotReady': 'Najpierw pobierz obraz Recovery albo zapisz pendrive bez niego.',
+  'error.hint.installerNotReady': 'Najpierw pobierz pełny instalator albo wyłącz instalację offline.',
 
   // Navigation and window
   'nav.steps': 'Kroki',
@@ -69,6 +70,7 @@ export const pl: Record<MessageKey, string> = {
   'task.kind.scan': 'Skanowanie sprzętu',
   'task.kind.build': 'Budowa EFI',
   'task.kind.recovery': 'Pobieranie Recovery',
+  'task.kind.installer': 'Pobieranie pełnego instalatora',
   'task.kind.flash': 'Zapis pendrive’a',
   'task.status.running': 'W toku',
   'task.status.completed': 'Zakończono',
@@ -518,6 +520,7 @@ export const pl: Record<MessageKey, string> = {
   'deploy.exportInstead': 'Wolisz przygotować instalator samodzielnie? Wyeksportuj sam folder EFI.',
   'deploy.skip': 'Zakończ bez pendrive’a',
   'deploy.needRecovery': 'Najpierw pobierz obraz Recovery.',
+  'deploy.needInstaller': 'Najpierw pobierz pełny instalator albo wyłącz instalację offline.',
   'deploy.write': 'Zapisz pendrive…',
 
   'recovery.title': 'Recovery dla {version}',
@@ -538,6 +541,18 @@ export const pl: Record<MessageKey, string> = {
   'recovery.phase.complete': 'Gotowe',
   'recovery.phase.failed': 'Niepowodzenie',
 
+  'offline.title': 'Instalacja bez internetu',
+  'offline.hint': 'Zapisuje pełny instalator macOS na drugiej partycji pendrive’a.',
+  'offline.include': 'Dodaj pełny instalator {version}',
+  'offline.includeHint': 'Wymaga pendrive’a 32 GB lub większego i około 18 GB wolnego miejsca na tym komputerze. Bez tej opcji macOS pobiera się podczas instalacji.',
+  'offline.download': 'Pobierz pełny instalator',
+  'offline.resume': 'Wznów pobieranie',
+  'offline.partial': 'Pobrano już {size}',
+  'offline.size': 'Około 13–18 GB, z serwerów Apple',
+  'offline.downloading': 'Pobieranie pełnego instalatora',
+  'offline.failed': 'Pobieranie instalatora nie powiodło się',
+  'offline.infoFailed': 'Nie udało się odczytać zapisanego instalatora',
+
   'disk.title': 'Nośnik docelowy',
   'disk.hint': 'Wszystko na wybranym nośniku zostanie usunięte.',
   'disk.refresh': 'Odśwież',
@@ -556,6 +571,7 @@ export const pl: Record<MessageKey, string> = {
   'flash.willWrite': 'Na nośniku znajdzie się',
   'flash.writeEfi': 'EFI z OpenCore zbudowane w tej sesji',
   'flash.writeRecovery': 'Obraz Recovery dla {version}',
+  'flash.writeInstaller': 'Pełny instalator {version} na drugiej partycji',
   'flash.typeToConfirm': 'Aby potwierdzić, wpisz pojemność nośnika:',
   'flash.typeToConfirmName': 'Inny nośnik ma taką samą pojemność. Aby potwierdzić, wpisz pojemność i nazwę urządzenia:',
   'flash.expiresIn': 'To potwierdzenie wygaśnie za {seconds} s.',
@@ -570,9 +586,10 @@ export const pl: Record<MessageKey, string> = {
   'flash.tryAgain': 'Spróbuj ponownie',
   'flash.phase.prepare': 'Przygotowanie nośnika',
   'flash.phase.partition': 'Tworzenie tablicy partycji',
-  'flash.phase.format': 'Formatowanie (FAT32)',
+  'flash.phase.format': 'Formatowanie',
   'flash.phase.copyEfi': 'Kopiowanie EFI',
   'flash.phase.copyRecovery': 'Kopiowanie obrazu Recovery',
+  'flash.phase.copyInstaller': 'Kopiowanie pełnego instalatora macOS',
   'flash.phase.verify': 'Sprawdzanie',
 
   // Complete
@@ -616,7 +633,7 @@ export const pl: Record<MessageKey, string> = {
   'settings.exportLog': 'Eksportuj log…',
   'settings.report': 'Zgłoś problem',
   'settings.clearCache': 'Usuń pobrane pliki i EFI',
-  'settings.clearRecovery': 'Usuń obrazy Recovery',
+  'settings.clearRecovery': 'Usuń obrazy Recovery i instalatory',
   'settings.forgetSession': 'Usuń zapisaną sesję',
   'settings.lockedHint': 'Podczas trwającej operacji nie można czyścić pamięci podręcznej.',
   'settings.logSaved': 'Log zapisano w {path}',

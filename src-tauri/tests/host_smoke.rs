@@ -420,7 +420,7 @@ async fn writes_installer_on_a_temporary_vhd() {
     use app_lib::safety::flash_plan::{
         diskpart_flash_script, format_volume_ps, parse_diskpart_result, parse_format_volume_result,
         parse_partition_number, parse_volume_root, windows_diskpart_ps, windows_partition_query_ps,
-        windows_partition_sizes, windows_volume_query_ps, DiskpartResult, FormatVolumeResult, WindowsIdentity,
+        windows_partition_sizes, windows_volume_query_ps, DiskpartResult, FormatVolumeResult, VolumeFormat, WindowsIdentity,
     };
     use app_lib::services::process::{powershell, ps_quote};
     use std::time::Duration;
@@ -466,17 +466,17 @@ async fn writes_installer_on_a_temporary_vhd() {
              if ($testDisk.Number -ne {disk} -or $testDisk.Size -ne 1GB -or $testDisk.IsBoot -or $testDisk.IsSystem) {{ throw 'Test disk changed' }}\n"
         );
         let size = windows_partition_sizes(identity.size_bytes)[0];
-        let partitioner = windows_diskpart_ps(disk, &diskpart_flash_script(disk, size)?, Some(&identity));
+        let partitioner = windows_diskpart_ps(disk, &diskpart_flash_script(disk, &[Some(size)]), Some(&identity));
         let output = powershell(&format!("{image_guard}{partitioner}"), timeout).await?.ensure_success("Partitioning test VHD")?;
         match parse_diskpart_result(&output.stdout) {
             DiskpartResult::Finished { exit_code: 0, .. } => {}
             other => return Err(AppError::new("VHD_PARTITION", format!("{other:?}"))),
         }
-        let query = windows_partition_query_ps(disk);
+        let query = windows_partition_query_ps(disk, 0);
         let output = powershell(&format!("{image_guard}{query}"), timeout).await?.ensure_success("Finding new partition")?;
         let partition = parse_partition_number(&output.stdout)
             .ok_or_else(|| AppError::new("VHD_PARTITION", output.summary()))?;
-        let formatter = format_volume_ps(disk, partition, "OPENCORE", &identity)?;
+        let formatter = format_volume_ps(disk, partition, VolumeFormat::Fat32, "OPENCORE", &identity)?;
         let output = powershell(&format!("{image_guard}{formatter}"), timeout).await?.ensure_success("Formatting test VHD")?;
         let formatted = parse_format_volume_result(&output.stdout);
         if formatted != FormatVolumeResult::Ok {

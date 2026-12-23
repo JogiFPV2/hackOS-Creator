@@ -15,15 +15,17 @@ export function FlashProgressView({
   phases,
   error,
   withRecovery,
+  offline,
 }: {
   status: FlashStatus;
   progress: FlashProgress | null;
   phases: readonly string[];
   error: AppError | null;
   withRecovery: boolean;
+  offline: boolean;
 }) {
   const t = useT();
-  const milestones = flashMilestones(withRecovery);
+  const milestones = flashMilestones(withRecovery, offline);
   const states = milestoneStates(milestones, phases, status);
   const value = status === 'done' ? 1 : progress?.progress ?? null;
   const percent = formatPercent(value);

@@ -9,4 +9,8 @@ expiresAt: number, diskDisplay: string, efiHash: string,
 /**
  * Recovery image that will be written next to the EFI, if any.
  */
-recovery: MacOsVersion | null, };
+recovery: MacOsVersion | null, 
+/**
+ * The full installer of the same release is written to a second volume.
+ */
+offline: boolean, };

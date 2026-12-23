@@ -7,6 +7,7 @@ import { formatBytes, formatPercent } from '../../lib/format';
 import { flashPhaseLabel } from '../../lib/flash';
 import { recoveryPhaseLabel } from '../../lib/labels';
 import { useDeploy } from '../../stores/deploy';
+import { useInstaller } from '../../stores/installer';
 import { CANCELLABLE_KINDS, isCancellable, TASK_KINDS, useTasks } from '../../stores/tasks';
 import { Button } from '../ui/Button';
 import { Progress } from '../ui/Progress';
@@ -15,6 +16,7 @@ const KIND_LABEL: Record<string, MessageKey> = {
   [TASK_KINDS.scan]: 'task.kind.scan',
   [TASK_KINDS.build]: 'task.kind.build',
   [TASK_KINDS.recovery]: 'task.kind.recovery',
+  [TASK_KINDS.installer]: 'task.kind.installer',
   [TASK_KINDS.flash]: 'task.kind.flash',
   [TASK_KINDS.graphics]: 'task.kind.graphics',
 };
@@ -29,6 +31,7 @@ export default function TaskBar() {
   const cancelState = useTasks((s) => (task ? s.cancels[task.taskId] : undefined));
   const flashProgress = useDeploy((s) => s.flashProgress);
   const recoveryProgress = useDeploy((s) => s.recoveryProgress);
+  const installerProgress = useInstaller((s) => s.progress);
 
   useEffect(() => {
     if (!task || task.status !== 'completed') return;
@@ -45,7 +48,7 @@ export default function TaskBar() {
   if (running) {
     detail = runningDetail(t, task, {
       flashPhase: flashProgress?.taskId === task.taskId ? flashProgress.phase : null,
-      recovery: recoveryProgress?.taskId === task.taskId ? recoveryProgress : null,
+      recovery: [recoveryProgress, installerProgress].find((p) => p?.taskId === task.taskId) ?? null,
     });
   } else {
     const status = t(`task.status.${task.status}`);
@@ -92,8 +95,8 @@ export default function TaskBar() {
 }
 
 /**
- * Localized description of a running task. Build, USB write and recovery
- * download carry structured progress; the scan has none worth showing.
+ * Localized description of a running task. Build, USB write and
+ * downloads carry structured progress; the scan has none worth showing.
  */
 function runningDetail(
   t: Translate,
@@ -116,7 +119,8 @@ function runningDetail(
       const key = extra.flashPhase ? flashPhaseLabel(extra.flashPhase) : null;
       return key ? t(key) : null;
     }
-    case TASK_KINDS.recovery: {
+    case TASK_KINDS.recovery:
+    case TASK_KINDS.installer: {
       const progress = extra.recovery;
       if (!progress) return null;
       if (progress.phase === 'downloading' && progress.downloaded > 0) {

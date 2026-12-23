@@ -1,0 +1,45 @@
+name: Offline installer
+
+# Writes the two-volume layout to a virtual disk, checks Apple's catalog and
+# runs the Terminal script on macOS with a small stand-in package.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: offline-installer-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Virtual disk and Apple catalog
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: src-tauri
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Write a virtual disk
+        run: cargo test --locked --lib layouts_on_a_virtual_disk -- --ignored --nocapture
+      - name: Read Apple's catalog and the start of a package
+        if: always()
+        run: cargo test --locked --test apple_installer -- --ignored --nocapture
+
+  script:
+    name: Terminal script on macOS
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash src-tauri/tests/host_smoke/offline-script.sh

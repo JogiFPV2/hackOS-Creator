@@ -35,6 +35,7 @@ export const en = {
   'error.hint.diskChanged': 'The drive changed after you confirmed it. Select it again and confirm once more.',
   'error.hint.diskAmbiguous': 'Two connected drives look the same. Unplug the drives you do not want to write, then try again.',
   'error.hint.recoveryNotReady': 'Download the recovery image first, or write the USB drive without it.',
+  'error.hint.installerNotReady': 'Download the full installer first, or turn off offline installation.',
 
   // Navigation and window
   'nav.steps': 'Steps',
@@ -67,6 +68,7 @@ export const en = {
   'task.kind.scan': 'Hardware scan',
   'task.kind.build': 'EFI build',
   'task.kind.recovery': 'Recovery download',
+  'task.kind.installer': 'Full installer download',
   'task.kind.flash': 'Writing USB drive',
   'task.status.running': 'Running',
   'task.status.completed': 'Finished',
@@ -516,6 +518,7 @@ export const en = {
   'deploy.exportInstead': 'Prefer to create the installer yourself? Export the EFI folder instead.',
   'deploy.skip': 'Finish without a USB drive',
   'deploy.needRecovery': 'Download the recovery image first.',
+  'deploy.needInstaller': 'Download the full installer first, or turn off offline installation.',
   'deploy.write': 'Write USB drive…',
 
   'recovery.title': '{version} recovery',
@@ -536,6 +539,18 @@ export const en = {
   'recovery.phase.complete': 'Done',
   'recovery.phase.failed': 'Failed',
 
+  'offline.title': 'Installation without internet',
+  'offline.hint': 'Puts the full macOS installer on a second partition of the USB drive.',
+  'offline.include': 'Add the full {version} installer',
+  'offline.includeHint': 'Needs a USB drive of 32 GB or more and about 18 GB of free space on this computer. Without it, macOS is downloaded during the installation.',
+  'offline.download': 'Download the full installer',
+  'offline.resume': 'Continue the download',
+  'offline.partial': '{size} already downloaded',
+  'offline.size': 'About 13 to 18 GB, from Apple',
+  'offline.downloading': 'Downloading the full installer',
+  'offline.failed': 'The installer download failed',
+  'offline.infoFailed': 'Could not read the saved installer',
+
   'disk.title': 'Target drive',
   'disk.hint': 'Everything on the selected drive will be erased.',
   'disk.refresh': 'Refresh',
@@ -554,6 +569,7 @@ export const en = {
   'flash.willWrite': 'The drive will contain',
   'flash.writeEfi': 'The OpenCore EFI built in this session',
   'flash.writeRecovery': 'The {version} recovery image',
+  'flash.writeInstaller': 'The full {version} installer on a second partition',
   'flash.typeToConfirm': 'To confirm, type the drive size:',
   'flash.typeToConfirmName': 'Another drive has the same size. To confirm, type the size and the device name:',
   'flash.expiresIn': 'This confirmation expires in {seconds} s.',
@@ -568,9 +584,10 @@ export const en = {
   'flash.tryAgain': 'Try again',
   'flash.phase.prepare': 'Prepare the drive',
   'flash.phase.partition': 'Create the partition table',
-  'flash.phase.format': 'Format (FAT32)',
+  'flash.phase.format': 'Format',
   'flash.phase.copyEfi': 'Copy the EFI',
   'flash.phase.copyRecovery': 'Copy the recovery image',
+  'flash.phase.copyInstaller': 'Copy the full macOS installer',
   'flash.phase.verify': 'Verify',
 
   // Complete
@@ -614,7 +631,7 @@ export const en = {
   'settings.exportLog': 'Export support log…',
   'settings.report': 'Report a problem',
   'settings.clearCache': 'Clear downloads and builds',
-  'settings.clearRecovery': 'Clear recovery images',
+  'settings.clearRecovery': 'Clear recovery images and installers',
   'settings.forgetSession': 'Forget saved session',
   'settings.lockedHint': 'Cache actions are unavailable while an operation is running.',
   'settings.logSaved': 'Support log saved to {path}',

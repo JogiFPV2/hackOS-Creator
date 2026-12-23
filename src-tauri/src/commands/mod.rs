@@ -4,6 +4,7 @@ pub mod disk;
 pub mod efi;
 pub mod firmware;
 pub mod hardware;
+pub mod installer;
 pub mod recovery;
 pub mod state;
 pub mod task;

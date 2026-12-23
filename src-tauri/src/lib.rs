@@ -84,6 +84,8 @@ pub fn run() {
             commands::recovery::download_recovery,
             commands::recovery::get_cached_recovery_info,
             commands::recovery::clear_recovery_cache,
+            commands::installer::download_installer,
+            commands::installer::get_cached_installer_info,
             // Diagnostics
             commands::diagnostics::log_get_session_id,
             commands::diagnostics::log_get_tail,

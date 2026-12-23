@@ -31,7 +31,7 @@ type HmacSha256 = Hmac<Sha256>;
 pub const FLASH_CONFIRMATION_TTL: Duration = Duration::from_secs(5 * 60);
 
 /// Current token version.
-pub const FLASH_CONFIRMATION_TOKEN_VERSION: u32 = 3;
+pub const FLASH_CONFIRMATION_TOKEN_VERSION: u32 = 4;
 
 const TOKEN_PREFIX: &str = "flashconf";
 
@@ -50,6 +50,8 @@ pub struct FlashBinding {
     pub recovery: Option<String>,
     /// Identity of the verified recovery files, if any.
     pub payload_state_hash: Option<String>,
+    /// Identity of the verified full installer, if it is written too.
+    pub installer_state_hash: Option<String>,
 }
 
 /// Claims embedded in a flash confirmation token.
@@ -68,6 +70,7 @@ pub struct FlashConfirmationClaims {
     pub efi_state_hash: String,
     pub recovery: Option<String>,
     pub payload_state_hash: Option<String>,
+    pub installer_state_hash: Option<String>,
 }
 
 impl FlashConfirmationClaims {
@@ -95,6 +98,10 @@ impl FlashConfirmationClaims {
         }
         if self.recovery != current.recovery || self.payload_state_hash != current.payload_state_hash {
             return Err(AppError::new("RECOVERY_CHANGED", "The recovery image changed after you confirmed the flash")
+                .with_suggestion("Confirm the flash again."));
+        }
+        if self.installer_state_hash != current.installer_state_hash {
+            return Err(AppError::new("INSTALLER_CHANGED", "The full installer changed after you confirmed the flash")
                 .with_suggestion("Confirm the flash again."));
         }
         Ok(())
@@ -153,6 +160,7 @@ impl FlashSecurityContext {
             efi_state_hash: binding.efi_state_hash.clone(),
             recovery: binding.recovery.clone(),
             payload_state_hash: binding.payload_state_hash.clone(),
+            installer_state_hash: binding.installer_state_hash.clone(),
         };
         let token = sign_claims(&self.secret, &claims)?;
         let mut issued = self.issued.lock().map_err(|_| poisoned())?;
@@ -268,6 +276,7 @@ mod tests {
             efi_state_hash: "aa".repeat(32),
             recovery: Some("26".into()),
             payload_state_hash: Some("bb".repeat(32)),
+            installer_state_hash: None,
         }
     }
 

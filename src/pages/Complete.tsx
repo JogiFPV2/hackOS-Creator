@@ -19,10 +19,11 @@ export default function Complete() {
   const result = useBuild((s) => s.result);
   const isDemo = useHardware((s) => s.isDemo);
   const flashed = useDeploy((s) => s.flashed);
+  const offline = useDeploy((s) => s.flashedOffline);
   const openTroubleshoot = useApp((s) => s.openTroubleshoot);
 
   const target = result?.target ?? null;
-  const steps = guideFor(POST_INSTALL[lang], buildGuideContext(result));
+  const steps = guideFor(POST_INSTALL[lang], { ...buildGuideContext(result), offline });
 
   return (
     <div className="space-y-5">

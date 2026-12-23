@@ -63,6 +63,9 @@ pub struct FlashJob {
     pub efi_source: PathBuf,
     /// Directory containing `com.apple.recovery.boot` to copy, if any.
     pub recovery_source: Option<PathBuf>,
+    /// Folder with the verified full installer; written to a second (ExFAT)
+    /// volume. Windows only.
+    pub installer_source: Option<PathBuf>,
     /// FAT32 volume label (max 11 chars).
     pub label: String,
 }

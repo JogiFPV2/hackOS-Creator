@@ -20,6 +20,7 @@ import { useCompat } from '../stores/compat';
 import { useDeploy } from '../stores/deploy';
 import { afterCacheCleared, setOptions } from '../stores/flow';
 import { useHardware } from '../stores/hardware';
+import { useInstaller } from '../stores/installer';
 import { useTasks } from '../stores/tasks';
 import { useWizard } from '../stores/wizard';
 
@@ -112,6 +113,7 @@ export default function Settings() {
     run('recovery', async () => {
       await api.clearRecoveryCache();
       useDeploy.getState().resetRecovery();
+      useInstaller.getState().reset();
       return t('settings.recoveryCleared');
     });
 

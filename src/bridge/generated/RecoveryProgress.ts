@@ -2,7 +2,7 @@
 import type { MacOsVersion } from "./MacOsVersion";
 
 /**
- * Payload of the `recovery:progress` event.
+ * Payload of the `recovery:progress` and `installer:progress` events.
  */
 export type RecoveryProgress = { taskId: string, version: MacOsVersion, 
 /**

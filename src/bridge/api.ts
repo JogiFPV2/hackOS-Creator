@@ -12,6 +12,7 @@ import type {
   FirmwareReport,
   FlashConfirmation,
   HardwareProfile,
+  InstallerCacheInfo,
   MacOsVersion,
   PersistedState,
   PrivilegeStatus,
@@ -68,12 +69,12 @@ export const api = {
   listUsbDevices: () => call<DiskInfo[]>('list_usb_devices'),
   getDiskInfo: (device: string) => call<DiskInfo>('get_disk_info', { device }),
   checkPrivileges: () => call<PrivilegeStatus>('check_privileges'),
-  installerMinimumDiskBytes: (efiPath: string, recovery: MacOsVersion | null) =>
-    call<number>('installer_minimum_disk_bytes', { efiPath, recovery }),
-  flashPrepareConfirmation: (device: string, efiPath: string, recovery: MacOsVersion | null) =>
-    call<FlashConfirmation>('flash_prepare_confirmation', { device, efiPath, recovery }),
-  flashUsb: (device: string, efiPath: string, token: string, recovery: MacOsVersion | null) =>
-    call<void>('flash_usb', { device, efiPath, token, recovery }),
+  installerMinimumDiskBytes: (efiPath: string, recovery: MacOsVersion | null, offline: boolean) =>
+    call<number>('installer_minimum_disk_bytes', { efiPath, recovery, offline }),
+  flashPrepareConfirmation: (device: string, efiPath: string, recovery: MacOsVersion | null, offline: boolean) =>
+    call<FlashConfirmation>('flash_prepare_confirmation', { device, efiPath, recovery, offline }),
+  flashUsb: (device: string, efiPath: string, token: string, recovery: MacOsVersion | null, offline: boolean) =>
+    call<void>('flash_usb', { device, efiPath, token, recovery, offline }),
 
   // Firmware
   probeFirmware: () => call<FirmwareReport>('probe_firmware'),
@@ -82,6 +83,9 @@ export const api = {
   downloadRecovery: (version: MacOsVersion) => call<RecoveryCacheInfo>('download_recovery', { version }),
   getCachedRecoveryInfo: (version: MacOsVersion) =>
     call<RecoveryCacheInfo>('get_cached_recovery_info', { version }),
+  downloadInstaller: (version: MacOsVersion) => call<InstallerCacheInfo>('download_installer', { version }),
+  getCachedInstallerInfo: (version: MacOsVersion) =>
+    call<InstallerCacheInfo>('get_cached_installer_info', { version }),
   clearRecoveryCache: () => call<void>('clear_recovery_cache'),
 
   // Diagnostics

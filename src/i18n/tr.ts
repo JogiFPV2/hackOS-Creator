@@ -37,6 +37,7 @@ export const tr: Record<MessageKey, string> = {
   'error.hint.diskChanged': 'Bellek, onayınızdan sonra değişti. Belleği yeniden seçip bir kez daha onaylayın.',
   'error.hint.diskAmbiguous': 'Takılı iki bellek birbirinin aynısı görünüyor. Yazmak istemediğiniz bellekleri çıkarıp yeniden deneyin.',
   'error.hint.recoveryNotReady': 'Önce kurtarma görüntüsünü indirin ya da USB belleği kurtarma görüntüsü olmadan yazın.',
+  'error.hint.installerNotReady': 'Önce tam yükleyiciyi indirin ya da çevrimdışı kurulumu kapatın.',
 
   // Navigation and window
   'nav.steps': 'Adımlar',
@@ -69,6 +70,7 @@ export const tr: Record<MessageKey, string> = {
   'task.kind.scan': 'Donanım taraması',
   'task.kind.build': 'EFI derlemesi',
   'task.kind.recovery': 'Kurtarma indirmesi',
+  'task.kind.installer': 'Tam yükleyici indirmesi',
   'task.kind.flash': 'USB belleğe yazma',
   'task.status.running': 'Çalışıyor',
   'task.status.completed': 'Tamamlandı',
@@ -518,6 +520,7 @@ export const tr: Record<MessageKey, string> = {
   'deploy.exportInstead': "Yükleyiciyi kendiniz mi hazırlamak istiyorsunuz? Bunun yerine EFI klasörünü dışa aktarın.",
   'deploy.skip': 'USB bellek olmadan bitir',
   'deploy.needRecovery': 'Önce kurtarma görüntüsünü indirin.',
+  'deploy.needInstaller': 'Önce tam yükleyiciyi indirin ya da çevrimdışı kurulumu kapatın.',
   'deploy.write': 'USB belleğe yaz…',
 
   'recovery.title': '{version} kurtarma',
@@ -538,6 +541,18 @@ export const tr: Record<MessageKey, string> = {
   'recovery.phase.complete': 'Tamamlandı',
   'recovery.phase.failed': 'Başarısız',
 
+  'offline.title': 'İnternetsiz kurulum',
+  'offline.hint': 'Tam macOS yükleyicisini USB belleğin ikinci bölümüne koyar.',
+  'offline.include': 'Tam {version} yükleyicisini ekle',
+  'offline.includeHint': 'En az 32 GB USB bellek ve bu bilgisayarda yaklaşık 18 GB boş alan gerekir. Bu olmadan macOS kurulum sırasında indirilir.',
+  'offline.download': 'Tam yükleyiciyi indir',
+  'offline.resume': 'İndirmeye devam et',
+  'offline.partial': '{size} indirildi',
+  'offline.size': "Yaklaşık 13–18 GB, Apple'dan",
+  'offline.downloading': 'Tam yükleyici indiriliyor',
+  'offline.failed': 'Yükleyici indirmesi başarısız oldu',
+  'offline.infoFailed': 'Kayıtlı yükleyici okunamadı',
+
   'disk.title': 'Hedef disk',
   'disk.hint': 'Seçilen diskteki her şey silinecek.',
   'disk.refresh': 'Yenile',
@@ -556,6 +571,7 @@ export const tr: Record<MessageKey, string> = {
   'flash.willWrite': 'Diskte şunlar olacak',
   'flash.writeEfi': 'Bu oturumda derlenen OpenCore EFI',
   'flash.writeRecovery': '{version} kurtarma görüntüsü',
+  'flash.writeInstaller': 'İkinci bölümde tam {version} yükleyicisi',
   'flash.typeToConfirm': 'Onaylamak için disk boyutunu yazın:',
   'flash.typeToConfirmName': 'Aynı boyutta başka bir disk var. Onaylamak için boyutu ve aygıt adını yazın:',
   'flash.expiresIn': 'Bu onayın süresi {seconds} sn içinde doluyor.',
@@ -570,9 +586,10 @@ export const tr: Record<MessageKey, string> = {
   'flash.tryAgain': 'Tekrar dene',
   'flash.phase.prepare': 'Diski hazırla',
   'flash.phase.partition': 'Bölüm tablosunu oluştur',
-  'flash.phase.format': 'Biçimlendir (FAT32)',
+  'flash.phase.format': 'Biçimlendir',
   'flash.phase.copyEfi': "EFI'yi kopyala",
   'flash.phase.copyRecovery': 'Kurtarma görüntüsünü kopyala',
+  'flash.phase.copyInstaller': 'Tam macOS yükleyicisini kopyala',
   'flash.phase.verify': 'Doğrula',
 
   // Complete
@@ -616,7 +633,7 @@ export const tr: Record<MessageKey, string> = {
   'settings.exportLog': 'Destek günlüğünü dışa aktar…',
   'settings.report': 'Sorun bildir',
   'settings.clearCache': 'İndirmeleri ve derlemeleri temizle',
-  'settings.clearRecovery': 'Kurtarma görüntülerini temizle',
+  'settings.clearRecovery': 'Kurtarma görüntülerini ve yükleyicileri temizle',
   'settings.forgetSession': 'Kayıtlı oturumu unut',
   'settings.lockedHint': 'Bir işlem sürerken önbellek işlemleri kullanılamaz.',
   'settings.logSaved': 'Destek günlüğü kaydedildi: {path}',

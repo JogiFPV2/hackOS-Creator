@@ -1,8 +1,7 @@
 import { Download } from 'lucide-react';
 import type { MacOsVersion } from '../../bridge/types';
 import { useT } from '../../i18n';
-import { formatBytes, formatPercent } from '../../lib/format';
-import { recoveryPhaseLabel } from '../../lib/labels';
+import { formatBytes } from '../../lib/format';
 import { macosLabel } from '../../lib/macos';
 import { toNum } from '../../lib/num';
 import { useDeploy } from '../../stores/deploy';
@@ -11,8 +10,8 @@ import { ErrorPanel } from '../feedback/ErrorPanel';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Toggle } from '../ui/Field';
-import { Progress } from '../ui/Progress';
 import { Section } from '../ui/Section';
+import { DownloadProgress } from './DownloadProgress';
 
 /** Recovery image for the same macOS the EFI was built for. */
 export function RecoveryPanel({ target, disabled }: { target: MacOsVersion; disabled: boolean }) {
@@ -24,8 +23,6 @@ export function RecoveryPanel({ target, disabled }: { target: MacOsVersion; disa
   const downloading = d.recoveryDownloading && d.recoveryFor === target;
   const task = useTasks((s) => s.running(TASK_KINDS.recovery));
   const taskId = d.recoveryTaskId ?? task?.taskId ?? null;
-  const cancelState = useTasks((s) => (taskId ? s.cancels[taskId] : undefined));
-  const canCancel = downloading && taskId !== null && cancelState === undefined;
 
   return (
     <Section title={t('recovery.title', { version: macosLabel(target) })} description={t('recovery.hint')}>
@@ -41,23 +38,12 @@ export function RecoveryPanel({ target, disabled }: { target: MacOsVersion; disa
         {d.includeRecovery && (
           <>
             {downloading ? (
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-fg-2">{t(recoveryPhaseLabel(progress?.phase))}</span>
-                  <span className="tabular-nums text-fg-3">
-                    {progress
-                      ? `${formatBytes(toNum(progress.downloaded))} / ${progress.total !== null ? formatBytes(toNum(progress.total)) : '?'}`
-                      : ''}
-                    {progress && formatPercent(progress.progress) ? ` · ${formatPercent(progress.progress)}` : ''}
-                  </span>
-                </div>
-                <Progress value={progress?.progress ?? null} label={t('recovery.downloading')} />
-                <div className="flex justify-end">
-                  <Button size="sm" variant="ghost" onClick={() => void d.cancelRecovery()} disabled={!canCancel}>
-                    {cancelState === 'requested' ? t('task.cancelling') : t('common.cancel')}
-                  </Button>
-                </div>
-              </div>
+              <DownloadProgress
+                progress={progress}
+                taskId={taskId}
+                label={t('recovery.downloading')}
+                onCancel={() => void d.cancelRecovery()}
+              />
             ) : ready ? (
               <div className="flex items-center gap-2">
                 <Badge tone="success" dot>

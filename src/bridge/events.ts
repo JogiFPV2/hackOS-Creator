@@ -5,6 +5,7 @@ export const EVENTS = {
   taskUpdate: 'task:update',
   flashProgress: 'flash:progress',
   recoveryProgress: 'recovery:progress',
+  installerProgress: 'installer:progress',
 } as const;
 
 const TASK_STATUSES: readonly TaskStatus[] = ['running', 'completed', 'failed', 'cancelled'];

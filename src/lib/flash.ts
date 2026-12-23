@@ -1,8 +1,16 @@
 import type { MessageKey } from '../i18n';
 
 /** Phases emitted in `flash:progress`, in order (see contracts.rs `FlashProgress`). */
-export function flashMilestones(withRecovery: boolean): string[] {
-  return ['prepare', 'partition', 'format', 'copy-efi', ...(withRecovery ? ['copy-recovery'] : []), 'verify'];
+export function flashMilestones(withRecovery: boolean, offline = false): string[] {
+  return [
+    'prepare',
+    'partition',
+    'format',
+    'copy-efi',
+    ...(withRecovery ? ['copy-recovery'] : []),
+    ...(offline ? ['copy-installer'] : []),
+    'verify',
+  ];
 }
 
 export type MilestoneState = 'done' | 'active' | 'failed' | 'pending';
@@ -34,6 +42,7 @@ const PHASE_LABEL: Record<string, MessageKey> = {
   format: 'flash.phase.format',
   'copy-efi': 'flash.phase.copyEfi',
   'copy-recovery': 'flash.phase.copyRecovery',
+  'copy-installer': 'flash.phase.copyInstaller',
   verify: 'flash.phase.verify',
 };
 

@@ -23,6 +23,8 @@ const api = vi.hoisted(() => ({
   listUsbDevices: vi.fn(),
   installerMinimumDiskBytes: vi.fn(),
   getCachedRecoveryInfo: vi.fn(),
+  getCachedInstallerInfo: vi.fn(),
+  downloadInstaller: vi.fn(),
   flashPrepareConfirmation: vi.fn(),
   flashUsb: vi.fn(),
   taskCancel: vi.fn(),
@@ -454,6 +456,9 @@ describe('Deploy page', () => {
       disk({ devicePath: '/dev/sda', model: 'System SSD', vendor: null, isSystemDisk: true, sizeDisplay: '512.1 GB', sizeBytes: 512_110_190_592 }),
       disk({}),
     ]);
+    api.getCachedInstallerInfo.mockResolvedValue({
+      supported: true, available: false, version: '15', productVersion: null, build: null, sizeBytes: null,
+    });
     api.getCachedRecoveryInfo.mockResolvedValue(
       recoveryReady
         ? { available: true, version: '15', dmgPath: '/r/BaseSystem.dmg', chunklistPath: '/r/BaseSystem.chunklist', sizeBytes: 900_000_000, verified: true }
@@ -469,9 +474,37 @@ describe('Deploy page', () => {
     ]);
     renderEn(<Deploy />);
     await waitFor(() => expect(screen.getByRole('radio', { name: /Small/ })).toBeDisabled());
-    expect(api.installerMinimumDiskBytes).toHaveBeenCalledWith('/tmp/build/b1', '15');
+    expect(api.installerMinimumDiskBytes).toHaveBeenCalledWith('/tmp/build/b1', '15', false);
     fireEvent.click(screen.getByRole('radio', { name: /Travel/ }));
     expect(screen.getByRole('button', { name: 'Write USB drive…' })).toBeEnabled();
+  });
+
+  it('writes the full installer only after it was downloaded', async () => {
+    setup(true);
+    api.flashPrepareConfirmation.mockRejectedValue({ code: 'TEST', message: 'stop here' });
+    api.downloadInstaller.mockResolvedValue({
+      supported: true, available: true, version: '15', productVersion: '15.7.3', build: '24G419', sizeBytes: 15_000_000_000,
+    });
+    renderEn(<Deploy />);
+    fireEvent.click(await screen.findByRole('radio', { name: /SanDisk Ultra/ }));
+    fireEvent.click(await screen.findByRole('switch', { name: /Add the full/ }));
+    expect(screen.getByRole('button', { name: 'Write USB drive…' })).toBeDisabled();
+    expect(screen.getByText(/Download the full installer first/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Download the full installer' }));
+    expect(await screen.findByText(/macOS 15\.7\.3 \(24G419\)/)).toBeInTheDocument();
+    await waitFor(() => expect(api.installerMinimumDiskBytes).toHaveBeenLastCalledWith('/tmp/build/b1', '15', true));
+    fireEvent.click(await screen.findByRole('button', { name: 'Write USB drive…' }));
+    expect(api.flashPrepareConfirmation).toHaveBeenCalledWith('/dev/sdb', '/tmp/build/b1', '15', true);
+  });
+
+  it('hides offline installation where the backend cannot write it', async () => {
+    setup(true);
+    api.getCachedInstallerInfo.mockResolvedValue({
+      supported: false, available: false, version: '15', productVersion: null, build: null, sizeBytes: null,
+    });
+    renderEn(<Deploy />);
+    await screen.findByRole('radio', { name: /SanDisk Ultra/ });
+    expect(screen.queryByText('Installation without internet')).toBeNull();
   });
 
   it('needs the recovery for the built target before writing', async () => {
@@ -491,6 +524,7 @@ describe('Deploy page', () => {
       diskDisplay: '/dev/sdb (SanDisk Ultra)',
       efiHash: 'h',
       recovery: '15',
+      offline: false,
     });
     api.flashUsb.mockResolvedValue(undefined);
     renderEn(<Deploy />);
@@ -500,7 +534,7 @@ describe('Deploy page', () => {
     fireEvent.click(screen.getByRole('radio', { name: /SanDisk Ultra/ }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Write USB drive…' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Write USB drive…' }));
-    expect(api.flashPrepareConfirmation).toHaveBeenCalledWith('/dev/sdb', '/tmp/build/b1', '15');
+    expect(api.flashPrepareConfirmation).toHaveBeenCalledWith('/dev/sdb', '/tmp/build/b1', '15', false);
 
     const input = await screen.findByLabelText(/type the drive size/);
     const erase = screen.getByRole('button', { name: 'Erase and write' });
@@ -509,7 +543,7 @@ describe('Deploy page', () => {
     // The confirm button unlocks after a short cool-down.
     await waitFor(() => expect(screen.getByRole('button', { name: 'Erase and write' })).toBeEnabled(), { timeout: 4000 });
     fireEvent.click(screen.getByRole('button', { name: 'Erase and write' }));
-    await waitFor(() => expect(api.flashUsb).toHaveBeenCalledWith('/dev/sdb', '/tmp/build/b1', 'tok', '15'));
+    await waitFor(() => expect(api.flashUsb).toHaveBeenCalledWith('/dev/sdb', '/tmp/build/b1', 'tok', '15', false));
     await waitFor(() => expect(useDeploy.getState().flashStatus).toBe('done'));
     expect(await screen.findByText('USB drive ready')).toBeInTheDocument();
   });
@@ -524,6 +558,7 @@ describe('Deploy page', () => {
       diskDisplay: '/dev/sdc (SanDisk Cruzer)',
       efiHash: 'h',
       recovery: '15',
+      offline: false,
     });
     renderEn(<Deploy />);
     fireEvent.click(await screen.findByRole('radio', { name: /SanDisk Cruzer/ }));
@@ -545,7 +580,7 @@ describe('Deploy page', () => {
     fireEvent.click(await screen.findByRole('radio', { name: /SanDisk Ultra/ }));
     act(() => {
       useDeploy.setState({
-        confirmation: { token: 'tok', device: '/dev/sdz', expiresAt: Date.now() + 300_000, diskDisplay: 'x', efiHash: 'h', recovery: '15' },
+        confirmation: { token: 'tok', device: '/dev/sdz', expiresAt: Date.now() + 300_000, diskDisplay: 'x', efiHash: 'h', recovery: '15', offline: false },
       });
     });
     expect(screen.queryByRole('button', { name: 'Erase and write' })).toBeNull();

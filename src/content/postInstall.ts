@@ -2,7 +2,7 @@ import type { BuildPlan, BuildResult } from '../bridge/types';
 import type { Localized } from '../i18n/lang';
 
 export interface GuideStep {
-  id: 'boot' | 'copy-efi' | 'usb-map' | 'tahoe-audio' | 'root-patch' | 'nvidia-metal' | 'intel-xe' | 'rembrandt' | 'intel-wifi' | 'simple-mtk' | 'iservices' | 'backup';
+  id: 'boot' | 'boot-offline' | 'copy-efi' | 'usb-map' | 'tahoe-audio' | 'root-patch' | 'nvidia-metal' | 'intel-xe' | 'rembrandt' | 'intel-wifi' | 'simple-mtk' | 'iservices' | 'backup';
   title: string;
   body: string;
   steps: string[];
@@ -12,6 +12,8 @@ export interface GuideStep {
 export interface GuideContext {
   externalGraphics?: BuildPlan['externalGraphics'];
   hasUsbMap?: boolean;
+  /** The USB drive holds the full installer. */
+  offline?: boolean;
   needsRootPatch: boolean;
   tahoe: boolean;
   intelWifi: boolean;
@@ -53,6 +55,21 @@ const EN: GuideStep[] = [
       'Installing on the same disk as Windows needs an EFI partition of at least 200 MB as the first partition; Windows often creates only 100 MB. A separate disk avoids this.',
     ],
     link: 'https://dortania.github.io/OpenCore-Install-Guide/installation/installation-process.html',
+  },
+  {
+    id: 'boot-offline',
+    title: "Install macOS from the USB drive without internet",
+    body: "Boot the target PC from the USB drive and start the full installer from the Terminal. It needs no network.",
+    steps: [
+      "Open the firmware boot menu (often F8, F11 or F12) and pick the USB drive (UEFI entry).",
+      "In the OpenCore picker choose the recovery entry (\"macOS Base System\" or similar).",
+      "In Disk Utility choose View → Show All Devices and erase only the disk you want macOS on (APFS, GUID partition map). Everything on that disk is deleted, so use a separate disk if you keep Windows or Linux. Then quit Disk Utility.",
+      "Open Utilities → Terminal and type: bash /Volumes/HACKOS/install.sh",
+      "If the file is not found, the USB partition is not mounted (usual since macOS 14). Type these two lines, then repeat the command above: mkdir /Volumes/HACKOS   and   for d in /dev/disk*s[23]; do mount_exfat $d /Volumes/HACKOS && break; done",
+      "Type the number of the volume for macOS. The script unpacks the installer and opens it; keep the Terminal window open.",
+      "Keep choosing the macOS installer / the disk name in the picker until the first macOS setup screen appears. Leave the USB drive plugged in until then.",
+    ],
+    link: 'https://github.com/corpnewt/UnPlugged',
   },
   {
     id: 'copy-efi',
@@ -194,6 +211,21 @@ const PL: GuideStep[] = [
     link: 'https://dortania.github.io/OpenCore-Install-Guide/installation/installation-process.html',
   },
   {
+    id: 'boot-offline',
+    title: "Zainstaluj macOS z pendrive’a bez internetu",
+    body: "Uruchom docelowy PC z pendrive’a i włącz pełny instalator z Terminala. Sieć nie jest potrzebna.",
+    steps: [
+      "Otwórz menu startowe firmware’u (często F8, F11 lub F12) i wybierz pendrive (wpis UEFI).",
+      "W menu OpenCore wybierz wpis Recovery („macOS Base System” lub podobny).",
+      "W Narzędziu dyskowym wybierz Widok → Pokaż wszystkie urządzenia i wymaż tylko dysk przeznaczony na macOS (APFS, mapa partycji GUID). Wszystko na tym dysku zostanie usunięte, więc użyj osobnego dysku, jeśli chcesz zachować Windows lub Linuksa. Potem zamknij Narzędzie dyskowe.",
+      "Otwórz Narzędzia → Terminal i wpisz: bash /Volumes/HACKOS/install.sh",
+      "Jeśli pliku nie znaleziono, partycja pendrive’a nie jest zamontowana (normalne od macOS 14). Wpisz te dwie linie i powtórz polecenie powyżej: mkdir /Volumes/HACKOS   oraz   for d in /dev/disk*s[23]; do mount_exfat $d /Volumes/HACKOS && break; done",
+      "Wpisz numer woluminu dla macOS. Skrypt rozpakuje instalator i go otworzy; nie zamykaj okna Terminala.",
+      "Wybieraj w menu instalator macOS lub nazwę dysku, aż pojawi się pierwszy ekran konfiguracji macOS. Do tego czasu nie wyjmuj pendrive’a.",
+    ],
+    link: 'https://github.com/corpnewt/UnPlugged',
+  },
+  {
     id: 'copy-efi',
     title: 'Skopiuj EFI na dysk wewnętrzny',
     body: 'Dopóki tego nie zrobisz, macOS uruchomi się tylko z podłączonym pendrive’em.',
@@ -333,6 +365,21 @@ const TR: GuideStep[] = [
     link: 'https://dortania.github.io/OpenCore-Install-Guide/installation/installation-process.html',
   },
   {
+    id: 'boot-offline',
+    title: "macOS'u USB bellekten internetsiz kurun",
+    body: "Hedef bilgisayarı USB bellekten başlatın ve tam yükleyiciyi Terminal'den açın. Ağ gerekmez.",
+    steps: [
+      "Firmware açılış menüsünü açın (genellikle F8, F11 veya F12) ve USB belleği (UEFI girişi) seçin.",
+      "OpenCore menüsünde kurtarma girişini seçin (\"macOS Base System\" veya benzeri).",
+      "Disk İzlencesi'nde Görüntü → Tüm Aygıtları Göster'i seçin ve yalnızca macOS'u kuracağınız diski silin (APFS, GUID bölüm şeması). O diskteki her şey silinir; Windows veya Linux'u koruyacaksanız ayrı bir disk kullanın. Ardından Disk İzlencesi'ni kapatın.",
+      "İzlenceler → Terminal'i açın ve şunu yazın: bash /Volumes/HACKOS/install.sh",
+      "Dosya bulunamazsa USB bölümü bağlı değildir (macOS 14'ten beri olağan). Şu iki satırı yazın, sonra yukarıdaki komutu yineleyin: mkdir /Volumes/HACKOS   ve   for d in /dev/disk*s[23]; do mount_exfat $d /Volumes/HACKOS && break; done",
+      "macOS için birimin numarasını yazın. Betik yükleyiciyi açar; Terminal penceresini kapatmayın.",
+      "İlk macOS kurulum ekranı açılana kadar menüde macOS yükleyicisini / disk adını seçmeye devam edin. O zamana kadar USB belleği çıkarmayın.",
+    ],
+    link: 'https://github.com/corpnewt/UnPlugged',
+  },
+  {
     id: 'copy-efi',
     title: "EFI'yi dahili diske kopyalayın",
     body: "Bunu yapana kadar bilgisayar macOS'u yalnızca USB bellek takılıyken başlatabilir.",
@@ -461,6 +508,8 @@ export const POST_INSTALL: Localized<GuideStep[]> = { en: EN, pl: PL, tr: TR };
 /** Guide steps that apply to this build. */
 export function guideFor(steps: readonly GuideStep[], ctx: GuideContext): GuideStep[] {
   return steps.filter((s) => {
+    if (s.id === 'boot') return !ctx.offline;
+    if (s.id === 'boot-offline') return ctx.offline === true;
     if (s.id === 'nvidia-metal') return ctx.externalGraphics === 'nvidia_metal';
     if (s.id === 'rembrandt') return ctx.externalGraphics === 'radeonized';
     if (s.id === 'intel-xe') return ctx.externalGraphics === 'whatever_xe';

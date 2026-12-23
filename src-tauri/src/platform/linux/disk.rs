@@ -75,12 +75,16 @@ fn phase_message(phase: FlashPhase) -> &'static str {
         FlashPhase::Format => "Formatting FAT32",
         FlashPhase::CopyEfi => "Copying EFI folder",
         FlashPhase::CopyRecovery => "Copying macOS recovery",
+        FlashPhase::CopyInstaller => "Copying the full macOS installer",
         FlashPhase::Verify => "Verifying the USB drive",
         FlashPhase::Complete => "The USB drive is ready",
     }
 }
 
 pub async fn flash(job: &FlashJob, progress: FlashProgressFn<'_>, cancel: &CancellationToken) -> Result<(), AppError> {
+    if job.installer_source.is_some() {
+        return Err(AppError::new("UNSUPPORTED_PLATFORM", "The offline installer can only be written on Windows"));
+    }
     let device = validate_linux_disk(&job.device)?.to_string();
     let with_recovery = job.recovery_source.is_some();
     let report = |phase: FlashPhase, fraction: f64, message: &str| {

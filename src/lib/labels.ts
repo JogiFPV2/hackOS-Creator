@@ -50,6 +50,7 @@ const ERROR_HINTS: Record<string, MessageKey> = {
   DISK_IDENTITY_CHANGED: 'error.hint.diskChanged',
   DISK_AMBIGUOUS: 'error.hint.diskAmbiguous',
   RECOVERY_NOT_READY: 'error.hint.recoveryNotReady',
+  INSTALLER_NOT_READY: 'error.hint.installerNotReady',
 };
 
 /** Translated advice for a well-known backend error code, or null. */

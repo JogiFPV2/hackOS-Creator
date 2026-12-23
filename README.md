@@ -14,6 +14,8 @@ Aplikacja, która z komputera PC robi instalator macOS: skanuje sprzęt, sprawdz
 4. **Budowa EFI.** Najpierw widać plan, potem aplikacja pobiera OpenCore i kexty, tworzy `config.plist` i sprawdza go programem `ocvalidate`.
 5. **Instalator USB.** Aplikacja pobiera macOS Recovery z serwerów Apple, sprawdza obraz i zapisuje go razem z EFI na wybranym pendrivie. Reszta systemu pobiera się podczas instalacji, więc komputer potrzebuje internetu.
 
+   **Instalacja bez internetu** (macOS 11 i nowsze, zapis tylko w Windowsie): po włączeniu tej opcji aplikacja pobiera też pełny instalator macOS i zapisuje go na drugiej partycji pendrive'a. W Recovery uruchamia się go jednym poleceniem w Terminalu; aplikacja pokazuje dokładną instrukcję po zapisie. Potrzebny jest pendrive 32 GB lub większy i około 18 GB wolnego miejsca na dysku. Cała instalacja tą drogą nie była jeszcze sprawdzona na prawdziwym sprzęcie.
+
 Szczegółowa lista obsługiwanego sprzętu: [docs/supported-hardware.md](docs/supported-hardware.md).
 
 ## Karty NVIDIA (GTX 16, RTX 20, 30, 40 i 50)
@@ -28,7 +30,7 @@ Autorzy sterownika oznaczają karty RTX 30 i 40 jako jeszcze niepotwierdzone tes
 ## Wymagania
 
 - Windows 10 lub 11 (x64). Aplikacja prosi o uprawnienia administratora, bo wymaga ich zapis pendrive'a.
-- Pendrive o pojemności co najmniej 4 GB. **Zostanie wymazany.**
+- Pendrive o pojemności co najmniej 4 GB (32 GB do instalacji bez internetu). **Zostanie wymazany.**
 - Połączenie z internetem.
 
 Kod działa też w Linuksie i macOS, ale celem projektu jest Windows.
@@ -73,7 +75,7 @@ hackOS Creator powstał na bazie [OpCore-OneClick](https://github.com/redpersong
 - [VoodooI2C](https://github.com/VoodooI2C): VoodooI2C and its satellites
 - [USBToolBox](https://github.com/USBToolBox): USB mapping tool and kext
 - [AMD-OSX](https://github.com/AMD-OSX): AMD_Vanilla kernel patches
-- [corpnewt](https://github.com/corpnewt): SSDTTime, ProperTree, GenSMBIOS
+- [corpnewt](https://github.com/corpnewt): SSDTTime, ProperTree, GenSMBIOS; opis metody instalacji offline w [UnPlugged](https://github.com/corpnewt/UnPlugged)
 - [NullMoth](https://github.com/nullmoth/nvidia-macos-driver): sterownik NVIDIA Metal dla macOS
 
 Projekt nie jest powiązany z Apple. macOS jest znakiem towarowym Apple Inc. Przed instalacją na sprzęcie innym niż Apple przeczytaj umowę licencyjną macOS.

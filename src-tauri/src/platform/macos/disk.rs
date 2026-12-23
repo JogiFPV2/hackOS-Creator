@@ -137,6 +137,9 @@ async fn confirmed_disk(device: &str) -> Result<DiskInfo, AppError> {
 }
 
 pub async fn flash(job: &FlashJob, progress: FlashProgressFn<'_>, cancel: &CancellationToken) -> Result<(), AppError> {
+    if job.installer_source.is_some() {
+        return Err(AppError::new("UNSUPPORTED_PLATFORM", "The offline installer can only be written on Windows"));
+    }
     validate_macos_disk(&job.device)?;
     let whole = job.device.trim_start_matches("/dev/").to_string();
     let with_recovery = job.recovery_source.is_some();

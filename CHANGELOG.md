@@ -9,6 +9,7 @@ whose own changelog follows below.
 - Polish interface, troubleshooting texts and installation guide.
 - NVIDIA Turing and newer desktop cards: the EFI gets a second file, `config-nvidia.plist`, with the OpenCore settings the installed NullMoth driver needs. The installer keeps using the firmware display.
 - The exported graphics package contains NullMoth driver 3.4.1.
+- Installation without internet (macOS 11 and later, written on Windows): the full installer from Apple's software catalog goes to a second, ExFAT volume of the USB drive, with a script that starts it from the Terminal of macOS Recovery.
 - Test profile for the Acer Nitro N50-640 (Core i5-12400F, B660, RTX 3060).
 
 # OpCore-OneClick
